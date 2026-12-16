@@ -1,0 +1,60 @@
+# panel-grid/1 の小さな例（esuna・利用者のファイル）。標準ツリー esuna-standard/1 から一部を抜き出して直したもの。
+# A small example of a panel-grid/1 file for esuna, made from part of the standard tree esuna-standard/1.
+format: panel-grid/1
+app: esuna
+base: esuna-standard/1
+locale: ja
+meta:
+  title: 例
+screens:
+  - id: main
+    title: メインメニュー
+    kind: MAIN
+    panels:
+      - { pos: 1, type: screen, to: news-hub, label: ニュース }
+      - { pos: 2, type: empty }
+      - { pos: 3, type: builtin, name: novel-list, label: 青空文庫 }
+      - { pos: 4, type: builtin, name: podcast-list, label: Podcast }
+      - { pos: 5, type: builtin, name: resume-latest-progress, label: 前回の続きから }
+      - { pos: 6, type: builtin, name: read-time, label: 今の時刻を読む }
+      - { pos: 7, type: screen, to: settings, label: 設定・ヘルプ }
+  - id: news-hub
+    title: ニュース
+    kind: M
+    panels:
+      - { pos: 2, type: builtin, name: hatena-hot, label: はてなブックマーク 人気 }
+      - { pos: 3, type: builtin, name: hatena-latest, label: はてなブックマーク 新着 }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: builtin, name: read-weather, label: 今日の天気を読む }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: settings
+    title: 設定・ヘルプ
+    kind: M
+    panels:
+      - { pos: 2, type: builtin, name: volume, label: 音量 }
+      - { pos: 3, type: screen, to: help, label: ヘルプ }
+      - { pos: 4, type: screen, to: caregiver-confirm, label: 介助者メニュー }
+      - { pos: 5, type: empty }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: help
+    title: ヘルプ
+    kind: M
+    panels:
+      - { pos: 2, type: phrase, id: help-first, label: 最初の案内, text: 画面は9つのエリアに分かれています。8番は一時停止と再開、9番は画面案内です。 }
+      - { pos: 3, type: empty }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: empty }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: caregiver-confirm
+    title: 介助者メニューの確認
+    kind: M
+    panels:
+      - { pos: 2, type: empty }
+      - { pos: 3, type: empty }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: builtin, name: caregiver-menu, label: 介助者メニューを開く }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
