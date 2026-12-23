@@ -4,7 +4,14 @@ export declare const ICON_PATTERN: RegExp;
 /** 見つけたことの種類 */
 export type MasumelIssueCode = 'notObject' | 'format' | 'app' | 'appMismatch' | 'missingKey' | 'unknownKey'
 /** このアプリでは書けないキー(libra の kind・pos、esuna の urgent・ask)。detail.key・detail.app */
- | 'appKey' | 'notString' | 'notText' | 'notArray' | 'notObjectValue' | 'notTrue' | 'base' | 'locale' | 'baseUnknown' | 'screensEmpty' | 'idPattern' | 'duplicateScreen'
+ | 'appKey' | 'notString' | 'notText' | 'notArray' | 'notObjectValue' | 'notTrue' | 'base' | 'locale'
+/** base の標準ツリーを、アプリが知らない(新しい版のときは baseNewer)。detail.value */
+ | 'baseUnknown'
+/**
+ * base が、アプリが知っている同じ名前の標準ツリーのどれよりも新しい版(新しい版のアプリで作ったファイル。
+ * 仕様 12.2)。detail.value(ファイルの base)・detail.known(アプリが知っている一番新しい版)
+ */
+ | 'baseNewer' | 'screensEmpty' | 'idPattern' | 'duplicateScreen'
 /** 画面の id が、中身をアプリが作る画面(builtin)の名前と同じ */
  | 'appScreenId'
 /** esuna: 画面の種別(kind)が MAIN でも M でもない。detail.value */
