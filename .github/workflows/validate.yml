@@ -20,3 +20,15 @@ jobs:
         run: pipx run check-jsonschema --check-metaschema schema/masumel-1.schema.json
       - name: Validate the examples against the schema
         run: pipx run check-jsonschema --schemafile schema/masumel-1.schema.json examples/*.yaml
+      - name: Check that the invalid examples are all rejected by the schema
+        run: |
+          pipx install check-jsonschema
+          fail=0
+          for f in examples/invalid/*.yaml; do
+            if check-jsonschema --schemafile schema/masumel-1.schema.json "$f" >/dev/null 2>&1; then
+              echo "NOT REJECTED: $f"; fail=1
+            else
+              echo "rejected: $f"
+            fi
+          done
+          exit $fail

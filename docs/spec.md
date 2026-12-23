@@ -233,7 +233,7 @@ The values allowed for `name` of a libra `builtin` are the names of the followin
 | `lettersRow` | Letter board (choose a letter) |
 | `morse` | Morse input |
 
-The screens in this table are not written as screens in the file's `screens`. The names in this table are used neither as screen ids nor in a `screen` panel's `to`. These screens are entered through `builtin`. The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
+The names in this table are used neither as screen ids in the file's `screens` nor in a `screen` panel's `to`. Screens whose contents the app builds are entered through `builtin`. The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
 
 ### 8.4 Example
 
@@ -439,7 +439,7 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | esuna: the same `pos` is not used twice on one screen | Error | Yes |
 | esuna: no `urgent`, `ask` or `keyboard` | Error | Yes |
 
-Names of screens whose contents the app builds cannot be used as screen ids or in `to`, so that screens such as libra's `emergencyRelease` can be entered only through the entries the app provides (`builtin`).
+Names of screens whose contents the app builds cannot be used as screen ids or in `to`, so that screens such as libra's `emergencyRelease` can be entered only through the entries the app provides (`builtin`). The same applies to names such as esuna's `timer`: used as a screen id or in `to`, it could not be told apart from the `builtin` of that name.
 
 ## 11. Saving, exporting and importing
 
