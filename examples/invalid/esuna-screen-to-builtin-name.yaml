@@ -1,6 +1,13 @@
-# Invalid on purpose: must be rejected by the schema (builtin name used as a screen id or in to).
-# masumel/1 の小さな例（esuna・利用者のファイル）。標準ツリー esuna-standard/1 から一部を抜き出して直したもの。
-# A small example of a masumel/1 file for esuna, made from part of the standard tree esuna-standard/1.
+# Invalid on purpose. The schema must reject this file, and only for this rule:
+#   the `to` of a screen panel is not one of esuna's builtin names (spec 9.4).
+# How it is broken: the first panel of the root screen has to: timer instead of to: news-hub.
+#   The app also reports that no screen timer is in the file (an error) and that news-hub cannot be reached (a warning).
+#   The schema does not check either of these (spec 10.4), so in the schema only the rule above is broken.
+# わざと決まりに合わなくした例。Schema はこのファイルを、次の規則だけで拒まなければなりません。
+#   screen パネルの to が、esuna の builtin の名前（仕様 9.4）でない。
+# 壊し方: ルート画面の 1 つ目のパネルを to: news-hub から to: timer に変えた。
+#   アプリは、ほかに「to の画面 timer がファイルに無い」（エラー）と「news-hub にたどり着けない」（警告）も出します。
+#   この 2 つは Schema が見ない規則（仕様 10.4）なので、Schema で破れる規則は上の 1 つだけです。
 format: masumel/1
 app: esuna
 base: esuna-standard/1

@@ -1,6 +1,15 @@
-# Invalid on purpose: must be rejected by the schema (builtin name used as a screen id or in to).
-# masumel/1 の小さな例（libra・利用者のファイル）。標準ツリー libra-standard/1 から一部を抜き出して直したもの。
-# A small example of a masumel/1 file for libra, made from part of the standard tree libra-standard/1.
+# Invalid on purpose. The schema must reject this file, and only for this rule:
+#   a screen id is not one of libra's builtin names (spec 8.3).
+# How it is broken: the screen reply (under home) has the id emergencyRelease, and the home panel that pointed to it is now empty.
+#   No panel points to that screen, because a panel with to: emergencyRelease would break the rule on `to` as well.
+#   The root screen keeps the id home, because libra finds its root screen by the id home.
+#   The app also warns that the screen emergencyRelease cannot be reached; this is a warning, not an error, and the schema does not check it.
+# わざと決まりに合わなくした例。Schema はこのファイルを、次の規則だけで拒まなければなりません。
+#   画面の id が、libra の builtin の名前（仕様 8.3）でない。
+# 壊し方: ホームの下の画面 reply の id を emergencyRelease に変え、ホームでその画面を指していたパネルを empty にした。
+#   to: emergencyRelease のパネルを書くと to の規則も破れるので、その画面を指すパネルは書いていません。
+#   libra はルート画面を id home で決めるので、ルート画面の id は home のままです。
+#   アプリは、ほかに「emergencyRelease の画面にたどり着けない」の警告を出します。これはエラーではなく、Schema も見ません。
 format: masumel/1
 app: libra
 base: libra-standard/1
@@ -8,14 +17,14 @@ locale: ja
 meta:
   title: 例
 screens:
-  - id: emergencyRelease
+  - id: home
     title: ホーム
     panels:
-      - { type: screen, to: reply, label: 返事, icon: reply }
+      - { type: empty }
       - { type: screen, to: discomfort, label: 不快, icon: discomfort }
       - { type: screen, to: requests, label: 要望, icon: requests }
       - { type: screen, to: homeOther, label: その他, icon: more }
-  - id: reply
+  - id: emergencyRelease
     title: 返事
     panels:
       - { type: phrase, id: continue, label: 続けて, text: 続けてください。 }

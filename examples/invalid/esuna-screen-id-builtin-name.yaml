@@ -1,6 +1,11 @@
-# Invalid on purpose: must be rejected by the schema (builtin name used as a screen id or in to).
-# masumel/1 の小さな例（esuna・利用者のファイル）。標準ツリー esuna-standard/1 から一部を抜き出して直したもの。
-# A small example of a masumel/1 file for esuna, made from part of the standard tree esuna-standard/1.
+# Invalid on purpose. The schema must reject this file, and only for this rule:
+#   a screen id is not one of esuna's builtin names (spec 9.4).
+# How it is broken: the root screen (kind: MAIN) has the id timer instead of main.
+#   esuna finds its root screen by kind: MAIN, not by its id, so no other rule is broken, in the schema or in the app.
+# わざと決まりに合わなくした例。Schema はこのファイルを、次の規則だけで拒まなければなりません。
+#   画面の id が、esuna の builtin の名前（仕様 9.4）でない。
+# 壊し方: ルート画面（kind: MAIN）の id を main から timer に変えた。
+#   esuna はルート画面を id ではなく kind: MAIN で決めるので、ほかの規則は Schema でもアプリでも破れません。
 format: masumel/1
 app: esuna
 base: esuna-standard/1

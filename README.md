@@ -21,9 +21,25 @@ Right now, esuna and libra write their standard trees in code. Drawing the menu 
 | [docs/spec.md](./docs/spec.md) | Specification (English translation) |
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema (draft 2020-12) |
 | [examples/](./examples/) | Small valid example files for libra and esuna |
-| [examples/invalid/](./examples/invalid/) | Broken files that the schema must reject (each breaks only the builtin-name rule) |
+| [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject (see the table below) |
+| [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected for the one rule it is meant to show |
 
-CI checks on every push to main and every pull request that the schema is a valid JSON Schema and that every file in `examples/` passes it and every file in `examples/invalid/` is rejected by it.
+Each file in `examples/invalid/` breaks exactly one rule of the JSON Schema. The rules are named as in the table in section 10.4 of the specification.
+
+| File | Rule it breaks | What was changed |
+|---|---|---|
+| `libra-screen-id-builtin-name.yaml` | A screen id is not one of libra's `builtin` names (spec 8.3) | The screen `reply` under home has the id `emergencyRelease` (the second screen) |
+| `libra-screen-to-builtin-name.yaml` | The `to` of a `screen` panel is not one of libra's `builtin` names (spec 8.3) | The first panel of home has `to: emergencyRelease` |
+| `esuna-screen-id-builtin-name.yaml` | A screen id is not one of esuna's `builtin` names (spec 9.4) | The root screen (`kind: MAIN`) has the id `timer` |
+| `esuna-screen-to-builtin-name.yaml` | The `to` of a `screen` panel is not one of esuna's `builtin` names (spec 9.4) | The first panel of the root screen has `to: timer` |
+
+When an app reads the `to` examples, it also reports the error "the screen named by `to` is in the same file". A `to` with a `builtin` name either names a screen that is not in the file, or names a screen whose id breaks the rule on ids. The JSON Schema does not check that rule, so in the JSON Schema only one rule is broken. The comment at the top of each file has the details.
+
+CI checks the following on every push to main and every pull request:
+
+- The JSON Schema itself is valid against the JSON Schema metaschema.
+- Every file in `examples/` passes the JSON Schema.
+- `examples/invalid/` has files, each of them is rejected by the JSON Schema, and the only error is the one rule in the table above (`scripts/check-invalid-examples.py`).
 
 The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
 
