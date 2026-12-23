@@ -1,12 +1,14 @@
-# panel-grid/1 specification
+# masumel/1 specification
 
 This is an English translation. The authoritative text is the Japanese version, [spec.ja.md](./spec.ja.md). Where the two differ, the Japanese version wins.
 
-The JSON Schema for machine checking is [../schema/panel-grid-1.schema.json](../schema/panel-grid-1.schema.json). Rules that the schema cannot express are listed in "10. Checks the app performs".
+The JSON Schema for machine checking is [../schema/masumel-1.schema.json](../schema/masumel-1.schema.json). Rules that the schema cannot express are listed in "10. Checks the app performs".
 
 ## 1. What this format is
 
-`panel-grid/1` is a format for writing the **tree of screens and panels** of a web app that is operated by pressing panels laid out in a grid. A file written in this format is called a "panel definition" in this document.
+`masumel/1` is a format for writing the **tree of screens and panels** of a web app that is operated by pressing panels laid out in a grid. A file written in this format is called a "panel definition" in this document.
+
+The name masumel (マスメル) comes from the Japanese マス目 (masume, the squares of a grid) plus "l", as at the end of language names such as HTML or YAML.
 
 Two apps use this format.
 
@@ -58,7 +60,7 @@ Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libr
 
 | Key | Required | Value | Meaning |
 |---|---|---|---|
-| `format` | Required | `panel-grid/1` | Name and version of the format |
+| `format` | Required | `masumel/1` | Name and version of the format |
 | `app` | Required | `libra` or `esuna` | Which app this panel definition is for |
 | `base` | Required | `<app>-standard/<version>` (e.g. `libra-standard/1`) | Which standard tree this file was made from. A standard tree writes its own name. The app name is the same as `app` |
 | `locale` | Required | Language name (e.g. `ja`, `en`) | Language of the panel texts. One of the languages the app has |
@@ -236,7 +238,7 @@ The screens in this table are not written as screens in the file's `screens`.
 ### 8.4 Example
 
 ```yaml
-format: panel-grid/1
+format: masumel/1
 app: libra
 base: libra-standard/1
 locale: ja
@@ -328,7 +330,7 @@ The values allowed for `name` of an esuna `builtin` are:
 ### 9.5 Example
 
 ```yaml
-format: panel-grid/1
+format: masumel/1
 app: esuna
 base: esuna-standard/1
 locale: ja
@@ -373,7 +375,7 @@ The app **always** checks a panel definition when it loads it. All of the follow
 Checks run in this order:
 
 1. Can it be read as YAML?
-2. Does it match the JSON Schema (`schema/panel-grid-1.schema.json`)?
+2. Does it match the JSON Schema (`schema/masumel-1.schema.json`)?
 3. Does it follow the rules in 10.4 that the schema cannot express?
 
 Findings are split into **errors** and **warnings**.
@@ -398,7 +400,7 @@ Examples (translated from Japanese):
 - "Screen 'Home' (home): there are 5 panels. Home can hold at most 4 panels — 8 cells in total with the 4 fixed cells."
 - "Screen 'SNS' (sns-hub), cell 1: cell 1 is the fixed 'Back' cell, so no panel can be placed there. Use cells 2 to 7."
 - "Screen 'More' (homeOther), 2nd panel: there is no panel type phrse. Use one of phrase, screen, keyboard, builtin, empty."
-- "The file format is not panel-grid/1. This app can read panel-grid/1."
+- "The file format is not masumel/1. This app can read masumel/1."
 
 ### 10.4 List of checks
 
@@ -406,7 +408,7 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 
 | Rule | Severity | Schema |
 |---|---|---|
-| `format` is `panel-grid/1` | Error | Yes |
+| `format` is `masumel/1` | Error | Yes |
 | `app` is `libra` or `esuna` | Error | Yes |
 | Required keys are present; no undefined keys | Error | Yes |
 | A panel's `type` is one of the 5 kinds | Error | Yes |
@@ -444,9 +446,9 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 
 ### 12.1 Format version (`format`)
 
-- The current version is `panel-grid/1`. There is no earlier form.
+- The current version is `masumel/1`. There is no earlier form.
 - An app loads only files of versions it can read. Any other version is an error.
-- The format number goes up when the meaning of a correct `panel-grid/1` file changes, or when a correct file becomes incorrect. **Adding** panel kinds, keys, `builtin` names or `ask` step names does not raise the number. If an app made before such an addition reads a file made after it, the unknown kind or name is an error, and the app returns the reason as in 10.3.
+- The format number goes up when the meaning of a correct `masumel/1` file changes, or when a correct file becomes incorrect. **Adding** panel kinds, keys, `builtin` names or `ask` step names does not raise the number. If an app made before such an addition reads a file made after it, the unknown kind or name is an error, and the app returns the reason as in 10.3.
 
 ### 12.2 Standard tree version (`base`)
 

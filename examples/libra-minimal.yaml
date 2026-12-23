@@ -1,6 +1,6 @@
-# panel-grid/1 の小さな例（libra・利用者のファイル）。標準ツリー libra-standard/1 から一部を抜き出して直したもの。
-# A small example of a panel-grid/1 file for libra, made from part of the standard tree libra-standard/1.
-format: panel-grid/1
+# masumel/1 の小さな例（libra・利用者のファイル）。標準ツリー libra-standard/1 から一部を抜き出して直したもの。
+# A small example of a masumel/1 file for libra, made from part of the standard tree libra-standard/1.
+format: masumel/1
 app: libra
 base: libra-standard/1
 locale: ja

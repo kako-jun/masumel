@@ -1,8 +1,10 @@
-# panel-grid
+# masumel
 
 [English](./README.md)
 
-`panel-grid/1` は、格子状に並んだパネルを押して操作する Web アプリの、画面とパネルの木を書く YAML の形式です。1 つのファイルに、1 つのアプリの、1 つの言語の画面を全部書きます。
+`masumel/1` は、格子状に並んだパネルを押して操作する Web アプリの、画面とパネルの木を書く YAML の形式です。1 つのファイルに、1 つのアプリの、1 つの言語の画面を全部書きます。
+
+名前の masumel（マスメル）は、日本語の「マス目」（masume）に、HTML や YAML のような言語の名前の終わりの「l」を足したものです。
 
 ## 使うアプリ
 
@@ -17,7 +19,7 @@
 |---|---|
 | [docs/spec.ja.md](./docs/spec.ja.md) | 仕様（日本語。正本） |
 | [docs/spec.md](./docs/spec.md) | 仕様（英語訳） |
-| [schema/panel-grid-1.schema.json](./schema/panel-grid-1.schema.json) | JSON Schema（draft 2020-12） |
+| [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema（draft 2020-12） |
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
 
 JSON Schema は構造を検査します。Schema で表せない規則（`to` の行き先の画面がファイルにあること、など）はアプリが検査します。一覧は仕様の 10 章にあります。
