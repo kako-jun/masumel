@@ -15,7 +15,7 @@ Two apps use this format.
 | App | What it is | Cells per screen |
 |---|---|---|
 | [esuna](https://github.com/kako-jun/esuna) | An entertainment app for blind people. The whole screen is split into 9 cells and the user operates it by the position they press | 9 cells (3 × 3) |
-| [libra](https://github.com/kako-jun/libra) | A communication app for people in a sickbed. With one switch, the user stops a frame that moves on its own (scanning) to choose | 8 cells |
+| [libra](https://github.com/kako-jun/libra) | A communication app for bedridden people. With one switch, the user stops a frame that moves on its own (scanning) to choose | 8 cells |
 
 Both apps draw every screen from a panel definition. Each app ships with a panel definition called the "standard tree". When a caregiver edits it inside the app, a panel definition for that user is made.
 
@@ -48,7 +48,7 @@ Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libr
 
 - Write it in YAML, encoded in UTF-8.
 - One file holds the whole tree of screens for one app in one language. Do not split it by screen, and do not write only differences.
-- When a value meant as a string could be read by YAML as a boolean, a number or null (e.g. `yes`, `No`, `true`, `off`, `null`, `1字消す`, `.5`), wrap it in double quotes. Also use double quotes when a value inside the `{ ... }` form (flow style) contains `, [ ] { }`, and when a value contains `:` or `#`.
+- When a value meant as a string could be read by YAML as a boolean, a number or null (e.g. `yes`, `No`, `true`, `off`, `null`, `1:30`, `.5`), wrap it in double quotes. Also use double quotes when a value inside the `{ ... }` form (flow style) contains `, [ ] { }`, and when a value contains `:` or `#`.
 - Writing each panel on one line in the `{ ... }` form is recommended (this is how standard trees are written).
 - The following key order is recommended. A file with a different order is still correct.
   - Top: `format`, `app`, `base`, `locale`, `meta`, `screens`
@@ -62,8 +62,8 @@ Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libr
 |---|---|---|---|
 | `format` | Required | `masumel/1` | Name and version of the format |
 | `app` | Required | `libra` or `esuna` | Which app this panel definition is for |
-| `base` | Required | `<app>-standard/<version>` (e.g. `libra-standard/1`) | Which standard tree this file was made from. A standard tree writes its own name. The app name is the same as `app` |
-| `locale` | Required | Language name (e.g. `ja`, `en`) | Language of the panel texts. One of the languages the app has |
+| `base` | Required | `<app>-standard/<version>` (e.g. `libra-standard/1`). The version is an integer, 1 or more | Which standard tree this file was made from. A standard tree writes its own name. The app name is the same as `app` |
+| `locale` | Required | Language code: 2 or 3 lowercase letters, optionally followed by subtags, each a `-` and 2 to 8 letters or digits (e.g. `ja`, `en`, `pt-BR`) | Language of the panel texts. One of the languages the app has |
 | `meta` | Optional | See below | Information for people to tell files apart. Not used by the app's behaviour |
 | `screens` | Required | List of screens (one or more) | The whole tree of screens |
 
@@ -213,11 +213,11 @@ Write a label that does not depend on state in a panel's `label` (e.g. esuna's v
 
 ### 8.2 Phrases
 
-- Pressing a phrase with `urgent: true` joins the emergency (the app goes into the same state as when "Emergency" on Home is pressed, and conveys what happened). The panel is shown with a red face.
+- Pressing a phrase with `urgent: true` is treated as part of the emergency (the app goes into the same state as when "Emergency" on Home is pressed, and conveys what happened). The panel is shown with a red face.
 - Only caregivers can add or remove `urgent`. The app never changes `urgent` through the user's own operation. The editor is inside the caregiver menu, and importing is also done from the caregiver menu.
 - Pressing a phrase with `ask: painIntensity` opens the "pain intensity" step before conveying. When an intensity is chosen, the place and the intensity are conveyed together. It is used on phrases for places of pain.
-  - A phrase with both `ask: painIntensity` and `urgent: true` joins the emergency whatever intensity is chosen.
-  - Even without `urgent`, choosing "very" as the intensity joins the emergency (an app rule).
+  - A phrase with both `ask: painIntensity` and `urgent: true` is treated as part of the emergency whatever intensity is chosen.
+  - Even without `urgent`, choosing "very" as the intensity is treated as part of the emergency (an app rule).
 - The entry to the letter board is written as `keyboard`. In the standard tree, Home's "More" screen (`homeOther`) contains `{ type: keyboard, label: 文字盤, icon: letters }`.
 
 ### 8.3 builtin names
@@ -288,7 +288,7 @@ Every esuna screen must have `kind`. A panel definition can contain the followin
 - The same `pos` cannot be used twice on one screen.
 - A cell whose number is not written is an empty cell (the same as `empty`). Standard trees and the editor also write empty cells as `empty`.
 - The order of `panels` does not affect the display. Ordering by `pos` is recommended.
-- The meaning of positions (the promise that pressing the same number always does the same kind of thing) follows esuna's document "9-cell UI fixed layout rules". Only `MAIN` and `M` screens can be written in a panel definition, and both kinds may freely hold destinations, values and operations at 2 to 7 (1 to 7 for `MAIN`).
+- The meaning of positions (the promise that pressing the same number always does the same kind of thing) follows esuna's document "[9-cell UI fixed layout rules](https://github.com/kako-jun/esuna/blob/main/docs/grid-layout.md)". Only `MAIN` and `M` screens can be written in a panel definition, and both kinds may freely hold destinations, values and operations at 2 to 7 (1 to 7 for `MAIN`).
 
 ### 9.3 Not available in esuna
 
@@ -428,7 +428,7 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | The app knows the standard tree in `base` | Warning ("panels added to the standard" cannot be offered) | No |
 | libra: no `kind` on screens and no `pos` on panels | Error | Yes |
 | libra: at most 4 panels on Home and at most 6 on other screens | Error | Yes |
-| libra: at most 8 cells per screen including items the app inserts | Error | No |
+| libra: at most 8 cells per screen including items the app inserts (see also §14) | Error | No |
 | libra: only caregivers can add or remove `urgent` | App rule (not a file check) | No |
 | esuna: `kind` (`MAIN` or `M`) on screens and `pos` on panels | Error | Yes |
 | esuna: `pos` is 1 to 7 on `MAIN` and 2 to 7 on `M` | Error | Yes |
