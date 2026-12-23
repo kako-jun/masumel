@@ -353,6 +353,17 @@ export function makePanel(
 }
 
 /**
+ * 新しい builtin のパネルに付ける機能の名前。names(アプリが選べるようにした名前)のうち、パネル定義のどの画面にも
+ * まだ無い最初の名前。全部あれば最初の名前。names が空なら undefined
+ */
+export function defaultBuiltinName(doc: MasumelDoc, names: readonly string[]): string | undefined {
+  const used = new Set(
+    doc.screens.flatMap((s) => s.panels.flatMap((p) => (p.type === 'builtin' ? [p.name] : []))),
+  )
+  return names.find((name) => !used.has(name)) ?? names[0]
+}
+
+/**
  * 画面にパネルを足す。at は libra では入れる添字(省くと末尾)、esuna では置くマスの番号(省くと空いている最初のマス)。
  * 下の画面へ進むパネルなら、行き先の画面 newScreen も足す。置けなければ null。
  * 返す index は、足したパネルの見える順の添字

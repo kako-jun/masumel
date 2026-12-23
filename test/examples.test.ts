@@ -43,6 +43,8 @@ describe('examples/invalid/ の壊した例', () => {
     'esuna-screen-id-builtin-name.yaml': 'appScreenId',
     'esuna-screen-to-builtin-name.yaml': 'appScreenTarget',
     'esuna-pattern.yaml': 'appPanelType',
+    // Schema が見ない規則だけを破る(Schema は受け入れる。scripts/check-invalid-examples.py の APP_ONLY)
+    'esuna-caregiver-missing.yaml': 'caregiverMissing',
   }
   const files = readdirSync(join(dir, 'invalid')).filter((f) => f.endsWith('.yaml'))
   it('README の表の例が全部ある', () => expect(files.sort()).toEqual(Object.keys(expected).sort()))
@@ -54,4 +56,10 @@ describe('examples/invalid/ の壊した例', () => {
       expect(result.errors.map((e) => e.code)).toContain(expected[file])
     })
   }
+  it('esuna-caregiver-missing.yaml: エラーは caregiverMissing の 1 つだけで、警告も無い', () => {
+    const data = read('invalid/esuna-caregiver-missing.yaml')
+    const result = checkMasumel(data, options(data.app))
+    expect(result.errors.map((e) => e.code)).toEqual(['caregiverMissing'])
+    expect(result.warnings).toEqual([])
+  })
 })

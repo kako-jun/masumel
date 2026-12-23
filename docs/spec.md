@@ -379,7 +379,15 @@ screens:
       - { pos: 7, type: empty }
 ```
 
-(This file has no entry to the caregiver menu, so it is not suitable for real use. A complete usable file is in [../examples/esuna-minimal.yaml](../examples/esuna-minimal.yaml).)
+(This file has no entry to the caregiver menu, so as it is, the checks report an error (9.6). A complete usable file is in [../examples/esuna-minimal.yaml](../examples/esuna-minimal.yaml).)
+
+### 9.6 Entry to the caregiver menu
+
+In esuna, the entry to the caregiver menu is a panel inside the screen tree (`builtin` `caregiver-menu`). The caregiver menu holds the panel editor and the import of panel definitions. With a file that has no entry, caregivers can no longer open the caregiver menu, so they can neither fix the panels nor import another file.
+
+So at least one `builtin` panel named `caregiver-menu` must be on a screen that can be reached from the root screen. A file without one is an error ([10.4](#104-list-of-checks)). An imported file, the panel definition saved on the device, and a panel definition the editor is about to save all go through the same check. If the entry is removed in the editor, saving shows the reason as an error and does not save.
+
+The entry may be on any cell of any screen. There may be more than one.
 
 ## 10. Checks the app performs
 
@@ -407,6 +415,8 @@ Findings are split into **errors** and **warnings**.
 | Warning | Loads the file. Panels with a warning are handled as the table in 10.4 says |
 
 The app collects every error and warning and returns them all. It does not stop at the first one.
+
+The one exception is the check for esuna's entry to the caregiver menu (9.6): it runs only when no other check found an error. Whether a screen can be reached from the root screen can be decided only once the screen tree can be built. So a file with other errors does not get this error even when it has no entry (it appears on the next check, after the other errors are fixed). The entry check is the last check, and when it finds an error, checking ends there.
 
 ### 10.3 Result messages
 
@@ -456,6 +466,7 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | esuna: `pos` is 1 to 7 on `MAIN` and 2 to 7 on `M` | Error | Yes |
 | esuna: the same `pos` is not used twice on one screen | Error | Yes |
 | esuna: no `urgent`, `ask`, `keyboard` or `pattern` | Error | Yes |
+| esuna: at least one entry to the caregiver menu (`builtin` `caregiver-menu`) on a screen reachable from the root screen (9.6) | Error | No |
 
 Names of screens whose contents the app builds cannot be used as screen ids or in `to`, so that screens such as libra's `emergencyRelease` can be entered only through the entries the app provides (`builtin`; libra's letter board through `keyboard`). The same applies to names such as esuna's `timer`: used as a screen id or in `to`, it could not be told apart from the `builtin` of that name.
 
@@ -482,7 +493,7 @@ Rules:
 
 - **Panels that cannot be changed.** In the file they stay ordinary panels with no mark. The app decides which panels cannot be changed; the editor shows them in grey like the fixed cells, and they cannot be changed, moved or removed (example: "Continue", "Stop" and "Change" on libra's reply screen). Other panels are not swapped with them either. Such a panel cannot be removed directly, and it cannot be removed together with a screen either: a `screen` panel cannot be removed when the screen it goes to, or a screen under that screen, has a panel that cannot be changed. The editor does not show "Remove" for such a `screen` panel and says why it cannot be removed (example: "Reply" on libra's Home cannot be removed, because the reply screen has "Continue", "Stop" and "Change").
 - **The red flag (libra's `urgent`).** A switch appears when a phrase is opened. The editor is only in the caregiver menu, so only caregivers can set or clear it (8.2).
-- **Kinds that can be added.** The app decides. libra can add `phrase`, `screen`, `keyboard` and `pattern`, and cannot add `builtin` (many `builtin` names overlap in role with fixed cells or other entries; 8.3). Adding a `screen` panel also makes the empty screen it goes to (with an id that does not clash, such as `screen-1`). A new `phrase` gets an id such as `custom-1` that does not clash with the phrases on that screen.
+- **Kinds that can be added.** The app decides. libra can add `phrase`, `screen`, `keyboard` and `pattern`, and cannot add `builtin` (many `builtin` names overlap in role with fixed cells or other entries; 8.3). Adding a `screen` panel also makes the empty screen it goes to (with an id that does not clash, such as `screen-1`). A new `phrase` gets an id such as `custom-1` that does not clash with the phrases on that screen. An app that can add `builtin` decides which features can be chosen and passes them to the editor. When a `builtin` panel is opened, the editor shows a "Feature it runs when pressed" field, where the feature (`name`) is chosen. A new `builtin` panel gets the first of those features that is not yet in the file, and its name becomes that feature's name. When every feature that can be chosen is already in the file, it gets the first feature that can be chosen (so two panels run the same feature; it can be chosen again later). For a panel whose current feature is not among those that can be chosen (for example, one from an imported file), the field shows the current feature first, by its `name`, with a note that it is not in the list of features that can be chosen. When the feature is chosen again and the panel's name is still the previous feature's name or empty, the name becomes the new feature's name. A name the caregiver wrote is kept.
 - **What removing removes.** Removing a `screen` panel also removes the screen it goes to and the screens under that screen. Before removing, the editor says how many screens go with it.
 - **Changing the kind.** The name stays. A `screen` panel whose screen has panels cannot change its kind (remove the panels of that screen first).
 - **Pictures (`icon`).** Changing the name of a panel with a picture removes the picture (the picture would no longer match the words).
@@ -527,5 +538,4 @@ Pattern composition (`pattern`) has been added in a form where the file holds on
 ## 14. Open questions
 
 - **How libra draws builtin panels.** Among the names in 8.3, `urgentDetail` overlaps with the fixed cell "Emergency", `letters` with `keyboard`, `painIntensity` with `ask`, and `morse` with the Morse entry inside the letter board. The editor cannot add `builtin` panels (11.1). For an imported file that has them, today's libra draws only `letters`, as the entry to the letter board, and warns about the others without drawing them. Whether to make this part of the specification is not decided yet.
-- **Entry to the caregiver menu (esuna).** In esuna the entry to the caregiver menu is inside the screen tree (`builtin` `caregiver-menu`). Loading a file without the entry would lock caregivers out of the editor. Whether the checks must require the entry has to be decided.
 - **Length limits.** Limits on the length of `label`, `text` and `title` are not decided yet.

@@ -9,7 +9,7 @@
 // 直したものは下書きに持ち、「保存」で検査を通ったときだけ保存する(守れない変更は保存しない)。
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, } from 'solid-js';
 import { isRootScreen, layoutOf, panelCapacity, positionsOf } from '../apps.js';
-import { addPanel, addStandardPanel, canMovePanel, canRemovePanel, changePanelType, findScreen, fixedPositions, freePositions, isOlderBase, makePanel, movePanel, orderedPanels, removePanel, removeUnreachableScreens, removedScreenCount, resetScreen, sameDoc, screenOutline, setScreenTitle, standardAdditions, subtreeHasPanels, unreachableScreens, updatePanel, } from '../edit.js';
+import { addPanel, addStandardPanel, canMovePanel, canRemovePanel, changePanelType, defaultBuiltinName, findScreen, fixedPositions, freePositions, isOlderBase, makePanel, movePanel, orderedPanels, removePanel, removeUnreachableScreens, removedScreenCount, resetScreen, sameDoc, screenOutline, setScreenTitle, standardAdditions, subtreeHasPanels, unreachableScreens, updatePanel, } from '../edit.js';
 import { editorMessages } from './messages.js';
 const DEFAULT_ADDABLE = ['phrase', 'screen'];
 export function PanelEditor(props) {
@@ -66,6 +66,12 @@ export function PanelEditor(props) {
     const outline = createMemo(() => screenOutline(doc()));
     const isRoot = (screen) => isRootScreen(props.app, screen);
     const locked = (screenId, panel) => props.isLocked?.(screenId, panel) ?? false;
+    /** 新しい builtin のパネルの機能(まだパネル定義に無い最初の機能)。選べる機能が無ければ undefined */
+    const newBuiltin = (current) => {
+        const options = props.builtins ?? [];
+        const name = defaultBuiltinName(current, options.map((o) => o.name));
+        return options.find((o) => o.name === name);
+    };
     const pathOf = (screenId) => {
         const item = outline().find((o) => o.screen.id === screenId);
         if (!item)
@@ -119,7 +125,11 @@ export function PanelEditor(props) {
                 const screen = findScreen(current, v().screenId);
                 if (!screen)
                     return;
-                const made = makePanel(current, screen.id, type, '', props.newPanelDefaults?.(screen.id, type) ?? {});
+                const builtin = type === 'builtin' ? newBuiltin(current) : undefined;
+                const made = makePanel(current, screen.id, type, builtin?.label ?? '', {
+                    ...(props.newPanelDefaults?.(screen.id, type) ?? {}),
+                    ...(builtin ? { name: builtin.name } : {}),
+                });
                 const at = layout() === 'pos' ? v().at : props.insertIndex?.(screen, made.panel);
                 const added = addPanel(current, screen.id, made.panel, at, made.screen);
                 if (!added)
@@ -137,7 +147,7 @@ export function PanelEditor(props) {
             const panel = screen ? orderedPanels(doc(), screen)[v.index] : undefined;
             return screen && panel ? { screen, panel, index: v.index } : undefined;
         })()}>
-        {(target) => (<PanelView m={m()} app={props.app} doc={doc()} screen={target().screen} panel={target().panel} index={target().index} locked={locked(target().screen.id, target().panel)} isLocked={props.isLocked} types={props.addableTypes ?? DEFAULT_ADDABLE} urgent={props.urgent ?? false} asks={props.asks?.(target().screen.id) ?? []} limits={props.limits} notes={props.panelNotes?.(target().screen.id, target().panel) ?? []} issues={issuesAt(target().screen.id, {
+        {(target) => (<PanelView m={m()} app={props.app} doc={doc()} screen={target().screen} panel={target().panel} index={target().index} locked={locked(target().screen.id, target().panel)} isLocked={props.isLocked} types={props.addableTypes ?? DEFAULT_ADDABLE} builtins={props.builtins ?? []} newBuiltin={newBuiltin} urgent={props.urgent ?? false} asks={props.asks?.(target().screen.id) ?? []} limits={props.limits} notes={props.panelNotes?.(target().screen.id, target().panel) ?? []} issues={issuesAt(target().screen.id, {
                 index: target().index,
                 ...(target().panel.pos !== undefined ? { pos: target().panel.pos } : {}),
             })} describe={props.describe} newPanelDefaults={props.newPanelDefaults} headingRef={(el) => (headingEl = el)} onBack={() => go({ name: 'screen', screenId: target().screen.id })} onOpenScreen={(screenId) => go({ name: 'screen', screenId })} onMoved={(index) => setView({ name: 'panel', screenId: target().screen.id, index })} onRemoved={() => go({ name: 'screen', screenId: target().screen.id })} onEdit={edit}/>)}
@@ -479,9 +489,37 @@ function PanelView(props) {
     };
     const typeLocked = () => props.panel.type === 'screen' && subtreeHasPanels(props.doc, props.panel.to);
     const changeType = (type) => {
-        const next = changePanelType(props.doc, props.screen.id, props.index, type, props.newPanelDefaults?.(props.screen.id, type) ?? {});
+        const builtin = type === 'builtin' ? props.newBuiltin(props.doc) : undefined;
+        const next = changePanelType(props.doc, props.screen.id, props.index, type, {
+            ...(props.newPanelDefaults?.(props.screen.id, type) ?? {}),
+            ...(builtin ? { name: builtin.name } : {}),
+        });
         if (next)
             props.onEdit(next);
+    };
+    const builtin = () => (props.panel.type === 'builtin' ? props.panel : undefined);
+    /**
+     * 選べる機能。今の機能が一覧に無いときは、今の機能を先頭に足す(名前に「一覧に無い機能」と書き添える。
+     * 取り込んだファイルにあった機能など)
+     */
+    const builtinChoices = () => {
+        const current = builtin();
+        const list = [...props.builtins];
+        if (current && !list.some((o) => o.name === current.name))
+            list.unshift({ name: current.name, label: props.m.builtinUnlisted(current.name) });
+        return list;
+    };
+    /** 機能を変える。表示名が空か、前の機能の名前のままなら、表示名も新しい機能の名前にする */
+    const changeBuiltin = (option) => {
+        const current = builtin();
+        if (!current || current.name === option.name)
+            return;
+        const before = props.builtins.find((o) => o.name === current.name)?.label;
+        const relabel = current.label.trim() === '' || current.label === before;
+        const next = { ...current, name: option.name, ...(relabel ? { label: option.label } : {}) };
+        if (relabel && next.icon !== undefined)
+            delete next.icon;
+        update(next);
     };
     let rootEl;
     /**
@@ -545,6 +583,18 @@ function PanelView(props) {
             <p class="mm-note">{props.m.typeLockedScreen}</p>
           </Show>
         </fieldset>
+
+        <Show when={builtin() && props.builtins.length > 0}>
+          <fieldset class="mm-field mm-builtins">
+            <legend class="mm-field-name">{props.m.builtinField}</legend>
+            <For each={builtinChoices()}>
+              {(option) => (<label class="mm-choice">
+                  <input type="radio" name={`${fieldId}-builtin`} value={option.name} checked={builtin()?.name === option.name} onChange={() => changeBuiltin(option)}/>
+                  <span>{option.label}</span>
+                </label>)}
+            </For>
+          </fieldset>
+        </Show>
 
         {/* 誤りの文は label の外に置き、aria-describedby で入力欄に結ぶ(読み上げ名を長くしないため) */}
         <Show when={props.panel.type !== 'empty'}>

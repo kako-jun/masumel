@@ -44,6 +44,8 @@ export const ESUNA_BUILTIN_NAMES = [
     'speech-rate-2',
     'caregiver-menu',
 ];
+/** esuna の介助者メニューへの入口の builtin の名前。ルートからたどれる画面に 1 つは要る(仕様 9.6) */
+export const ESUNA_CAREGIVER_ENTRY = 'caregiver-menu';
 /** esuna の予約名(固定マスの役割。仕様 7.1) */
 export const ESUNA_RESERVED_NAMES = ['back', 'pause', 'guide'];
 /** esuna の 1 画面のマス(3 × 3) */

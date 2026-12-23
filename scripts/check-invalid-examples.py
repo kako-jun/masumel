@@ -1,7 +1,11 @@
 """examples/invalid/ のファイルが、それぞれ決められた 1 つの規則だけで Schema に拒まれることを確かめる。
+Schema が見ない規則（仕様 10.4）を破るファイルは、Schema が受け入れることを確かめる（その規則はアプリの検査が拒む。
+test/examples.test.ts が確かめる）。
 
 Check that each file in examples/invalid/ is rejected by the schema for exactly one error,
 and that the error is the rule the file is meant to show.
+A file that breaks a rule the schema does not check (spec 10.4) must be accepted by the schema instead
+(the app's checks reject it; test/examples.test.ts checks that).
 
 Usage: python scripts/check-invalid-examples.py
 Needs: jsonschema, PyYAML
@@ -28,6 +32,12 @@ EXPECTED = {
     "esuna-pattern.yaml": ("/screens/0/panels/1/type", {"$ref": "#/$defs/esunaUnsupportedType"}),
 }
 
+# Schema が見ない規則だけを破るファイル → その規則（Schema はこのファイルを受け入れなければならない）
+# files that break only a rule the schema does not check -> that rule (the schema must accept the file)
+APP_ONLY = {
+    "esuna-caregiver-missing.yaml": "caregiverMissing (spec 9.6)",
+}
+
 
 def pointer(error):
     return "".join(f"/{part}" for part in error.absolute_path)
@@ -41,13 +51,25 @@ def main():
     if not files:
         print(f"NG: no files in {INVALID_DIR.relative_to(ROOT)}")
         return 1
-    for name in sorted(set(EXPECTED) - set(files)):
-        print(f"NG: {name}: listed in EXPECTED but the file does not exist")
+    for name in sorted((set(EXPECTED) | set(APP_ONLY)) - set(files)):
+        print(f"NG: {name}: listed in EXPECTED or APP_ONLY but the file does not exist")
         failed = True
 
     for name in files:
+        if name in APP_ONLY:
+            data = yaml.safe_load((INVALID_DIR / name).read_text(encoding="utf-8"))
+            errors = list(validator.iter_errors(data))
+            if errors:
+                print(f"NG: {name}: breaks only a rule the schema does not check, but the schema rejected it:")
+                for e in errors:
+                    message = e.message if len(e.message) <= 200 else e.message[:200] + "..."
+                    print(f"    {pointer(e) or '/'}: {e.validator}: {message}")
+                failed = True
+            else:
+                print(f"ok: {name}: accepted by the schema (the app rejects it for {APP_ONLY[name]})")
+            continue
         if name not in EXPECTED:
-            print(f"NG: {name}: not listed in EXPECTED")
+            print(f"NG: {name}: not listed in EXPECTED or APP_ONLY")
             failed = True
             continue
         want_pointer, want_not = EXPECTED[name]

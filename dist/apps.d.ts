@@ -16,6 +16,8 @@ export declare const LIBRA_FIXED_CELLS: {
 };
 /** esuna の builtin の名前(仕様 9.4) */
 export declare const ESUNA_BUILTIN_NAMES: readonly ["novel-list", "resume-latest-progress", "hatena-hot", "hatena-latest", "rss-feeds", "read-weather", "sns-mastodon", "sns-bluesky", "podcast-list", "radio-stations", "read-time", "favorites", "autoplay-player", "timer", "voice-memo", "continue-reading", "volume", "next-values", "speech-rate-0.5", "speech-rate-0.7", "speech-rate-1", "speech-rate-1.5", "speech-rate-2", "caregiver-menu"];
+/** esuna の介助者メニューへの入口の builtin の名前。ルートからたどれる画面に 1 つは要る(仕様 9.6) */
+export declare const ESUNA_CAREGIVER_ENTRY = "caregiver-menu";
 /** esuna の予約名(固定マスの役割。仕様 7.1) */
 export declare const ESUNA_RESERVED_NAMES: readonly ["back", "pause", "guide"];
 /** esuna の 1 画面のマス(3 × 3) */

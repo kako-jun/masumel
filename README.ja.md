@@ -21,13 +21,13 @@ libra は、メニューの画面（画面の木）をこの形式のパネル�
 | [docs/spec.md](./docs/spec.md) | 仕様（英語訳） |
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema（draft 2020-12） |
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
-| [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例（下の表） |
-| [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | `examples/invalid/` のファイルが、それぞれ決められた 1 つの規則だけで拒否されることを確かめるスクリプト |
+| [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例と、アプリの検査だけが拒否する例 1 つ（下の表） |
+| [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | `examples/invalid/` のファイルが、それぞれ決められた 1 つの規則だけで JSON Schema に拒否されること（JSON Schema が見ない規則のファイルは、JSON Schema が受け入れること）を確かめるスクリプト |
 | [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
 | [dist/](./dist/) | `src/` から作った JavaScript と型の宣言（`npm run build`）。アプリは git の依存として取り込むときにビルドしないので、リポジトリに入れる |
 | [test/](./test/) | `src/` のテスト（vitest） |
 
-`examples/invalid/` のファイルは、どれも JSON Schema の規則を 1 つだけ破ります。どの規則を破るかは次のとおりです（仕様 10.4 の表の行を、アプリごとに言い換えて書きます）。
+次の表の `examples/invalid/` のファイルは、どれも JSON Schema の規則を 1 つだけ破ります。どの規則を破るかは次のとおりです（仕様 10.4 の表の行を、アプリごとに言い換えて書きます）。
 
 | ファイル | 破る規則 | 壊した場所 |
 |---|---|---|
@@ -39,11 +39,17 @@ libra は、メニューの画面（画面の木）をこの形式のパネル�
 
 `to` の例は、アプリで読むと、ほかに「`to` の画面が同じファイルにある」のエラーも出ます。`builtin` の名前を `to` に書くと、その名前の画面がファイルに無いか、その名前の画面の id が id の規則を破るかの、どちらかになるからです。この規則は JSON Schema が見ない規則なので、JSON Schema で破れる規則は 1 つだけです。くわしくは各ファイルの先頭のコメントにあります。
 
+`examples/invalid/` には、JSON Schema が見ない規則を破るファイルも 1 つあります。JSON Schema はこのファイルを受け入れ、アプリの検査（`src/check.ts`）がその 1 つの規則で拒否しなければなりません。
+
+| ファイル | 破る規則 | 壊した場所 |
+|---|---|---|
+| `esuna-caregiver-missing.yaml` | ルート画面からたどり着ける画面に、介助者メニューへの入口（`builtin` の `caregiver-menu`）が 1 つ以上ある（仕様 9.6） | 画面 `caregiver-confirm` の 5 番の `caregiver-menu` のパネルを `{ pos: 5, type: empty }` にした（ほかは `examples/esuna-minimal.yaml` と同じ） |
+
 CI は、main への push と、pull request のたびに、次のことを検査します。
 
 - JSON Schema 自体が、JSON Schema の決まり（メタスキーマ）に合うこと。
 - `examples/` のファイルが、全部 JSON Schema に合うこと。
-- `examples/invalid/` にファイルがあり、どのファイルも JSON Schema に拒否され、そのエラーが上の表の 1 つの規則のものだけであること（`scripts/check-invalid-examples.py`）。
+- `examples/invalid/` にファイルがあり、上の 1 つ目の表のファイルはどれも JSON Schema に拒否され、そのエラーが表の 1 つの規則のものだけであること。2 つ目の表のファイルは JSON Schema に受け入れられること（`scripts/check-invalid-examples.py`）。
 - `src/` と `test/` の書き方（Prettier）、型（`tsc`）、テスト（`npm test`。`examples/` の正しい例は検査を通り、壊した例は上の表の規則のエラーになることも含む）。
 - `dist/` が、`src/` からビルドし直したものと同じであること（`src/` を直したら、`npm run build` で `dist/` も作り直してコミットする）。
 
@@ -122,6 +128,8 @@ import 'masumel/editor.css'
   urgent
 />
 ```
+
+`builtin` を足せるアプリは、`addableTypes` に `builtin` を入れ、選べる機能を `builtins={[{ name: 'read-time', label: '今の時刻を読む' }]}` のように渡します（仕様 11.1 の「足せる種類」）。
 
 vitest で部品を使うテストを書くときは、アプリの `package.json` の `dependencies` に masumel があれば、vite-plugin-solid が JSX を変換します。
 

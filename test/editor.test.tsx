@@ -529,6 +529,75 @@ describe('PanelEditor: esuna', () => {
   })
 })
 
+describe('PanelEditor: builtin の機能を選ぶ', () => {
+  const builtins = [
+    { name: 'read-time', label: '今の時刻を読む' },
+    { name: 'caregiver-menu', label: '介助者メニューを開く' },
+    { name: 'timer', label: 'タイマー' },
+  ]
+
+  it('新しい builtin のパネルは、まだパネル定義に無い最初の機能で、表示名もその名前になる', () => {
+    const { editor, saved, openScreen } = mount('esuna', esunaDoc(), {
+      addableTypes: ['phrase', 'screen', 'builtin'],
+      builtins,
+    })
+    openScreen('メインメニュー')
+    const free = Array.from(editor.querySelectorAll('.mm-panel-row')).find((row) =>
+      row.textContent?.startsWith('3 番'),
+    ) as HTMLElement
+    fireEvent.click(free.querySelector('button') as HTMLElement)
+    fireEvent.click(editor.querySelector('.mm-type-button[data-type="builtin"]') as HTMLElement)
+    expect((editor.querySelector('.mm-label') as HTMLInputElement).value).toBe('今の時刻を読む')
+    const choices = Array.from(editor.querySelectorAll('.mm-builtins input')) as HTMLInputElement[]
+    expect(choices.map((c) => c.value)).toEqual(['read-time', 'caregiver-menu', 'timer'])
+    expect(choices[0].checked).toBe(true)
+    // 機能を変えると、前の機能の名前のままの表示名も変わる
+    fireEvent.click(choices[2])
+    expect((editor.querySelector('.mm-label') as HTMLInputElement).value).toBe('タイマー')
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[0].panels).toContainEqual({
+      pos: 3,
+      type: 'builtin',
+      name: 'timer',
+      label: 'タイマー',
+    })
+  })
+
+  it('自分で付けた表示名は、機能を変えても残す', () => {
+    const { editor, openScreen, openPanel } = mount('esuna', esunaDoc(), { builtins })
+    openScreen('設定')
+    openPanel('介助者メニュー')
+    const choices = Array.from(editor.querySelectorAll('.mm-builtins input')) as HTMLInputElement[]
+    fireEvent.click(choices.find((c) => c.value === 'timer') as HTMLInputElement)
+    expect((editor.querySelector('.mm-label') as HTMLInputElement).value).toBe('介助者メニュー')
+  })
+
+  it('今の機能が選べる一覧に無いときも、今の機能を出す', () => {
+    const { editor, openScreen, openPanel } = mount('esuna', esunaDoc(), {
+      builtins: [{ name: 'timer', label: 'タイマー' }],
+    })
+    openScreen('設定')
+    openPanel('介助者メニュー')
+    const choices = Array.from(editor.querySelectorAll('.mm-builtins input')) as HTMLInputElement[]
+    expect(choices.map((c) => [c.value, c.checked])).toEqual([
+      ['caregiver-menu', true],
+      ['timer', false],
+    ])
+    // 一覧に無い機能は、名前に「一覧に無い機能」と書き添えて出す
+    const labels = Array.from(editor.querySelectorAll('.mm-builtins .mm-choice span')).map(
+      (span) => span.textContent,
+    )
+    expect(labels).toEqual(['caregiver-menu（選べる一覧に無い機能）', 'タイマー'])
+  })
+
+  it('builtins を渡さないアプリでは、機能の欄を出さない', () => {
+    const { editor, openScreen, openPanel } = mount('esuna', esunaDoc())
+    openScreen('設定')
+    openPanel('介助者メニュー')
+    expect(editor.querySelector('.mm-builtins')).toBeNull()
+  })
+})
+
 describe('言葉', () => {
   it('文は「。」で終わり、ボタンと見出しの名前は句読点で終わらない(日本語)', () => {
     const m = editorMessages('ja')

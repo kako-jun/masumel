@@ -5,6 +5,7 @@ import {
   addStandardPanel,
   canMovePanel,
   changePanelType,
+  defaultBuiltinName,
   findScreen,
   freePositions,
   makePanel,
@@ -327,5 +328,14 @@ describe('標準に戻す・標準に増えたパネル', () => {
     expect(standardAdditions(withMore, standard).map((a) => a.key)).toEqual([
       'phrase:requests:water',
     ])
+  })
+})
+
+describe('defaultBuiltinName', () => {
+  it('まだパネル定義に無い最初の名前。全部あれば最初の名前。一覧が空なら undefined', () => {
+    const doc = esuna()
+    expect(defaultBuiltinName(doc, ['caregiver-menu', 'timer'])).toBe('timer')
+    expect(defaultBuiltinName(doc, ['caregiver-menu'])).toBe('caregiver-menu')
+    expect(defaultBuiltinName(doc, [])).toBeUndefined()
   })
 })

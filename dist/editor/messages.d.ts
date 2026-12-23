@@ -59,6 +59,10 @@ export interface EditorMessages {
     panelHeading: string;
     typeField: string;
     typeLockedScreen: string;
+    /** builtin のパネルの、機能を選ぶ欄の名前 */
+    builtinField: string;
+    /** 今の機能が、アプリの選べる一覧に無いときの、その機能の出し方(name は仕様 8.3・9.4 の名前) */
+    builtinUnlisted: (name: string) => string;
     labelField: string;
     labelHint: string;
     labelMissing: string;
