@@ -9,9 +9,9 @@ The name masumel (マスメル) comes from the Japanese マス目 (masume, the s
 ## Apps that use it
 
 - [esuna](https://github.com/kako-jun/esuna): an entertainment app for blind people (9 cells per screen).
-- [libra](https://github.com/kako-jun/libra): a communication app for people in a sickbed, operated with a single switch by automatic scanning (8 cells per screen).
+- [libra](https://github.com/kako-jun/libra): a communication app for bedridden people, operated with a single switch by automatic scanning (8 cells per screen).
 
-Both apps draw every screen from a panel definition in this format. Caregivers change it with the editor in each app's caregiver menu.
+Right now, esuna and libra write their standard trees in code. Drawing every screen from a panel definition in this format, and an editor in each app's caregiver menu for caregivers to change it, are being built.
 
 ## Contents
 
