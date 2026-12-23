@@ -11,7 +11,21 @@ The name masumel (マスメル) comes from the Japanese マス目 (masume, the s
 - [esuna](https://github.com/kako-jun/esuna): an entertainment app for blind people (9 cells per screen).
 - [libra](https://github.com/kako-jun/libra): a communication app for bedridden people, operated with a single switch by automatic scanning (8 cells per screen).
 
-libra draws its menu screens (the tree of screens) from a panel definition in this format and has the shared editor in its caregiver menu. esuna is moving to the same.
+Both apps draw their menu screens (the tree of screens) from a panel definition in this format and have the shared editor in their caregiver menu. A panel definition file can be exported and imported on the data tab of the caregiver menu, and given to family members or other users (spec 11.2).
+
+## Public page
+
+The specification, the JSON Schema and the example files can be read at URLs on a public page on GitHub Pages. A program such as an AI agent can read the JSON Schema and the specification and write a correct panel definition for a user.
+
+| What | URL |
+|---|---|
+| Entrance of the public page | <https://kako-jun.github.io/masumel/> |
+| Specification (Japanese, authoritative) | <https://kako-jun.github.io/masumel/docs/spec.ja.html> |
+| Specification (English translation) | <https://kako-jun.github.io/masumel/docs/spec.html> |
+| JSON Schema (also its `$id`) | <https://kako-jun.github.io/masumel/schema/masumel-1.schema.json> |
+| Examples | <https://kako-jun.github.io/masumel/examples/libra-minimal.yaml>, <https://kako-jun.github.io/masumel/examples/esuna-minimal.yaml> |
+
+GitHub Pages builds the public page with its standard Jekyll from the root of this repository's main branch. Only `index.md` (the entrance), `docs/`, `schema/`, `examples/` and `LICENSE` are published; `_config.yml` leaves out everything else.
 
 ## Contents
 
@@ -23,9 +37,10 @@ libra draws its menu screens (the tree of screens) from a panel definition in th
 | [examples/](./examples/) | Small valid example files for libra and esuna |
 | [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject, and files that only the app's checks reject (see the tables below) |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected by the JSON Schema for the one rule it is meant to show (or, for a rule the JSON Schema does not check, that the JSON Schema accepts it) |
-| [src/](./src/) | The checks (section 10 of the specification), the YAML writer, the editing functions and the parts that read and write the message board (`src/bbs.ts`, spec 6.4, 6.5) and the characters of the letter board (`src/letters.ts`, spec 6.6) (TypeScript), and the editor parts (`src/editor/`, Solid) |
+| [src/](./src/) | The checks (section 10 of the specification), the YAML writer, the editing functions, the functions for the confirmation before importing (`src/summary.ts`, `src/base.ts`, spec 11.2) and the parts that read and write the message board (`src/bbs.ts`, spec 6.4, 6.5) and the characters of the letter board (`src/letters.ts`, spec 6.6) (TypeScript), and the editor parts (`src/editor/`, Solid) |
 | [dist/](./dist/) | JavaScript and type declarations built from `src/` (`npm run build`). Apps do not build when they install this as a git dependency, so it is committed |
 | [test/](./test/) | Tests of `src/` (vitest) |
+| [index.md](./index.md), [_config.yml](./_config.yml) | The entrance of the public page and the settings that build it (see "Public page" above) |
 
 Each file in `examples/invalid/` listed in the table below breaks exactly one rule of the JSON Schema. The rules below restate rows of the table in section 10.4 of the specification for each app.
 
@@ -54,6 +69,7 @@ CI checks the following on every push to main and every pull request:
 - `examples/invalid/` has files, each of them is rejected by the JSON Schema, and the only error is the one rule in the first table above; the files in the second table are accepted by the JSON Schema (`scripts/check-invalid-examples.py`).
 - The formatting (Prettier), types (`tsc`) and tests (`npm test`, which also checks that the valid examples pass the checks and the broken ones fail for the rule in the tables above) of `src/` and `test/`.
 - `dist/` is the same as a fresh build of `src/` (after changing `src/`, run `npm run build` and commit `dist/` too).
+- The public page builds with the same Jekyll as GitHub Pages, has the specification, the JSON Schema and the examples, and has no code or tests.
 
 The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
 
@@ -107,6 +123,20 @@ if (result.doc) {
 ```
 
 The editing functions (`addPanel`, `movePanel`, `removePanel`, `resetScreen`, `standardAdditions` and others) are exported here too.
+
+### Confirmation before importing (`masumel`)
+
+Functions for the confirmation before importing a shared panel definition (spec 11.2). Both apps use the same ones. They return counts and screen ids and titles; the app turns them into sentences.
+
+```js
+import { baseRelation, compareMasumel, summarizeMasumel } from 'masumel'
+
+const summary = summarizeMasumel(result.doc) // title, author, base, locale, screens, panels, unusedScreens
+const relation = baseRelation(result.doc.base, standardTree.base) // 'same', 'older', 'newer' or 'other'
+const changes = compareMasumel(currentTree, result.doc) // added, removed, changed (lists of screens), same
+```
+
+For a file whose `base` is newer than every version the app knows, the checks (`checkMasumel`) return the warning `baseNewer` (separate from `baseUnknown` for an unknown version).
 
 ### Editor parts (`masumel/editor`)
 

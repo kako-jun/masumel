@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/kako-jun/masumel/main/schema/masumel-1.schema.json",
+  "$id": "https://kako-jun.github.io/masumel/schema/masumel-1.schema.json",
   "title": "masumel/1",
   "description": "A panel definition: the whole tree of screens and panels for one app (libra or esuna) in one locale. The specification is docs/spec.ja.md (English translation: docs/spec.md). Rules that this schema cannot express (unique screen ids, existing `to` targets, the tree shape, unique phrase ids per screen, unique board ids per message board panel, reserved builtin names, known icons and locales) are checked by the app; see section 10 of the specification.",
   "type": "object",

@@ -1,0 +1,24 @@
+# GitHub Pages(公開ページ)の設定。GitHub Pages の標準の Jekyll で、リポジトリのルートから組み立てる。
+# 公開するのは index.md・docs/(仕様)・schema/(JSON Schema)・examples/(例)と LICENSE だけで、
+# コードとテストは載せない。URL は https://kako-jun.github.io/masumel/
+title: masumel
+description: "masumel/1: a YAML format for the tree of screens and panels of grid-panel web apps"
+lang: ja
+theme: jekyll-theme-primer
+# exclude を書くと Jekyll の既定の除外(node_modules など)が消えるので、それらもここに書く
+exclude:
+  - node_modules
+  - vendor
+  - Gemfile
+  - Gemfile.lock
+  - README.md
+  - README.ja.md
+  - src
+  - test
+  - dist
+  - scripts
+  - package.json
+  - package-lock.json
+  - tsconfig.json
+  - tsconfig.build.json
+  - vitest.config.ts

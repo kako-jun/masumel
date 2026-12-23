@@ -45,3 +45,25 @@ jobs:
           npm run build
           git status --porcelain dist
           test -z "$(git status --porcelain dist)"
+
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the public page the same way GitHub Pages does (Jekyll, from the repository root)
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+      - name: Check that the public page has the spec, the schema and the examples, and no code
+        run: |
+          for f in index.html docs/spec.ja.html docs/spec.html schema/masumel-1.schema.json examples/libra-minimal.yaml examples/esuna-minimal.yaml; do
+            test -f "_site/$f" || { echo "missing on the public page: $f"; exit 1; }
+          done
+          cmp schema/masumel-1.schema.json _site/schema/masumel-1.schema.json
+          for f in examples/*.yaml; do cmp "$f" "_site/$f"; done
+          for d in src test dist scripts node_modules README.html README.ja.html; do
+            test ! -e "_site/$d" || { echo "should not be on the public page: $d"; exit 1; }
+          done
+          grep -q 'docs/spec.ja.html"' _site/index.html
+          grep -q 'schema/masumel-1.schema.json"' _site/docs/spec.ja.html
