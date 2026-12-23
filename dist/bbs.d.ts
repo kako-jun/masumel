@@ -123,7 +123,7 @@ export type BbsPostResult =
  * - tooLong: 本文が BBS_MESSAGE_MAX を超える(送っていない)
  * - missing: 板がまだ無い(サーバーが 404 と error 'BBS not found' を返した)
  * - rateLimited: 続けて書きすぎた(サーバーが 429 を返した。同じ人は 10 秒に 1 回)。waitSeconds は
- *   サーバーが言った待つ秒数(言わなければ null)
+ *   サーバーが言った待つ秒数(言わないか、本文が時間内に読めなければ null)
  * - rejected: サーバーが本文を断った(400)
  * - offline: つながらない
  * - timeout: 時間切れ。サーバーに届いたかどうかは分からない(届いて書けていることもある)
@@ -134,11 +134,14 @@ export type BbsPostResult =
  | {
     status: 'failed';
     reason: 'empty' | 'tooLong' | 'missing' | 'rateLimited' | 'rejected' | 'offline' | 'timeout' | 'http' | 'format' | 'aborted';
-    /** rateLimited のときだけ。サーバーが言った待つ秒数(言わなければ null) */
+    /** rateLimited のときだけ。サーバーが言った待つ秒数(言わないか、本文が読めなければ null) */
     waitSeconds?: number | null;
 };
 export interface BbsPostOptions {
-    /** 投稿者の名前。既定は付けない(サーバーの既定の名前 Anonymous)。BBS_AUTHOR_MAX 字までに切る */
+    /**
+     * 投稿者の名前。既定は付けない(サーバーの既定の名前 Anonymous)。サーバーと同じく、前後の空白を除いて
+     * UTF-16 の単位で BBS_AUTHOR_MAX までに切る(サロゲートペアの前半だけが残れば除く)
+     */
     author?: string;
     /** 待つ時間(ミリ秒)。既定 BBS_TIMEOUT_MS */
     timeoutMs?: number;

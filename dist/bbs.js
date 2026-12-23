@@ -110,13 +110,22 @@ export async function readBbs(boardId, options = {}) {
         status: 'failed',
         reason: timedOut ? 'timeout' : 'aborted',
     });
+    // 止めたら(時間切れ・呼んだ側)、fetch や本文の読み込みが信号を見ない作りでも、待つのをやめる
+    // (読んでいる途中のまま止まらないため。postBbs と同じ)
+    const aborted = new Promise((_resolve, reject) => {
+        controller.signal.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+    aborted.catch(() => { });
     try {
         let response;
         try {
             // ヘッダは足さない(足すと、ブラウザが先に問い合わせ(CORS の preflight)を送るため)
-            response = await doFetch(bbsReadUrl(boardId, options.limit ?? 20, options.api), {
-                signal: controller.signal,
-            });
+            response = await Promise.race([
+                doFetch(bbsReadUrl(boardId, options.limit ?? 20, options.api), {
+                    signal: controller.signal,
+                }),
+                aborted,
+            ]);
         }
         catch {
             return controller.signal.aborted ? stopped() : { status: 'failed', reason: 'offline' };
@@ -126,7 +135,7 @@ export async function readBbs(boardId, options = {}) {
             // それ以外の 404(API の場所の違いや、途中の機器の返事など)は、板が無いとは言えないのでエラーにする
             let body;
             try {
-                body = await response.json();
+                body = await Promise.race([response.json(), aborted]);
             }
             catch {
                 if (controller.signal.aborted)
@@ -139,7 +148,7 @@ export async function readBbs(boardId, options = {}) {
             return { status: 'failed', reason: 'http' };
         let json;
         try {
-            json = await response.json();
+            json = await Promise.race([response.json(), aborted]);
         }
         catch {
             return controller.signal.aborted ? stopped() : { status: 'failed', reason: 'format' };
@@ -270,6 +279,15 @@ export function bbsMessageProblem(message) {
     return null;
 }
 /**
+ * 投稿者の名前を、サーバーと同じ切り方で BBS_AUTHOR_MAX までに切る(前後の空白を除き、UTF-16 の単位で切る)。
+ * 切った最後がサロゲートペアの前半だけになったら、その 1 つを除く(壊れた字を送らないため)
+ */
+function clipAuthor(author) {
+    const cut = author.trim().slice(0, BBS_AUTHOR_MAX);
+    const last = cut.charCodeAt(cut.length - 1);
+    return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+/**
  * 板に書く URL(action=post)。GET で送る。Nostalgic BBS は書くのも GET で受け、GET はどのページからも受ける
  * (POST はサーバーの決めた場所のページからしか受けない)。投稿者の名前は、渡したときだけ付ける
  * (付けなければ、サーバーの既定の名前 Anonymous になる)
@@ -277,7 +295,7 @@ export function bbsMessageProblem(message) {
 export function bbsPostUrl(boardId, message, author, api = NOSTALGIC_BBS_API) {
     const params = new URLSearchParams({ action: 'post', id: boardId, message });
     if (author !== undefined && author.trim() !== '')
-        params.set('author', clip(author.trim(), BBS_AUTHOR_MAX));
+        params.set('author', clipAuthor(author));
     return `${api}?${params.toString()}`;
 }
 /** 429 の返事の error(例 'Please wait 7 seconds before posting again')から、待つ秒数を読む。読めなければ null */
@@ -347,6 +365,20 @@ export async function postBbs(boardId, message, options = {}) {
         catch {
             return controller.signal.aborted ? stopped() : { status: 'failed', reason: 'offline' };
         }
+        // 状態の番号だけで決まるもの(400・そのほかのエラー)は、本文を待たずに決める。
+        // 本文を待つのは、404(板が無いのかを本文で見分ける)・429(待つ秒数を読む)・成功(success を確かめる)だけ。
+        // 429 の本文が時間内に読めなくても、連投の制限には違いないので、秒数を null にして返す
+        if (response.status === 400)
+            return { status: 'failed', reason: 'rejected' };
+        if (response.status === 429) {
+            return {
+                status: 'failed',
+                reason: 'rateLimited',
+                waitSeconds: waitSecondsOf(await readJson(response)),
+            };
+        }
+        if (response.status !== 404 && !response.ok)
+            return { status: 'failed', reason: 'http' };
         const body = await readJson(response);
         if (controller.signal.aborted)
             return stopped();
@@ -355,13 +387,6 @@ export async function postBbs(boardId, message, options = {}) {
                 ? { status: 'failed', reason: 'missing' }
                 : { status: 'failed', reason: 'http' };
         }
-        if (response.status === 429) {
-            return { status: 'failed', reason: 'rateLimited', waitSeconds: waitSecondsOf(body) };
-        }
-        if (response.status === 400)
-            return { status: 'failed', reason: 'rejected' };
-        if (!response.ok)
-            return { status: 'failed', reason: 'http' };
         return isRecord(body) && body.success === true
             ? { status: 'ok' }
             : { status: 'failed', reason: 'format' };

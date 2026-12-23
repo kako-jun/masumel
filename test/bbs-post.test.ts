@@ -69,6 +69,18 @@ describe('書く URL', () => {
     expect(url.searchParams.get('author')).toBe('あ'.repeat(BBS_AUTHOR_MAX))
     expect(new URL(bbsPostUrl('x-00000000', 'a', '  ')).searchParams.has('author')).toBe(false)
   })
+
+  it('名前はサーバーと同じく、前後の空白を除いて UTF-16 の単位で 20 までに切る。ペアの前半だけは残さない', () => {
+    const author = (name: string) =>
+      new URL(bbsPostUrl('x-00000000', 'a', name)).searchParams.get('author')
+    // 絵文字は UTF-16 で 2 つ。10 個でちょうど 20
+    expect(author(`  ${'😀'.repeat(12)}  `)).toBe('😀'.repeat(10))
+    // 19 字の後ろに絵文字。20 で切るとペアの前半だけが残るので、それを除いて 19
+    const cut = author(`${'a'.repeat(19)}😀b`)
+    expect(cut).toBe('a'.repeat(19))
+    expect(cut?.length).toBe(19)
+    expect(author('a'.repeat(25))).toBe('a'.repeat(BBS_AUTHOR_MAX))
+  })
 })
 
 describe('板に書く(postBbs)', () => {
@@ -145,6 +157,46 @@ describe('板に書く(postBbs)', () => {
       status: 'failed',
       reason: 'format',
     })
+  })
+
+  it('本文が時間内に読めなくても、状態の番号で決まるものは timeout にしない', async () => {
+    const noBody = (status: number) =>
+      fakeFetch(() =>
+        Promise.resolve({
+          status,
+          ok: status >= 200 && status < 300,
+          json: () => new Promise(() => {}),
+        } as Response),
+      )
+    const at = (status: number) =>
+      postBbs('x-00000000', 'a', { fetch: noBody(status).f, timeoutMs: 5 })
+    expect(await at(429)).toEqual({ status: 'failed', reason: 'rateLimited', waitSeconds: null })
+    expect(await at(400)).toEqual({ status: 'failed', reason: 'rejected' })
+    expect(await at(500)).toEqual({ status: 'failed', reason: 'http' })
+    expect(await at(503)).toEqual({ status: 'failed', reason: 'http' })
+    // 404 は板が無いのかを本文で見分け、200 は success を確かめるので、読めなければ時間切れ
+    expect(await at(404)).toEqual({ status: 'failed', reason: 'timeout' })
+    expect(await at(200)).toEqual({ status: 'failed', reason: 'timeout' })
+  })
+
+  it('400 とそのほかのエラーは、本文を読まずに決める', async () => {
+    let read = 0
+    const at = (status: number) =>
+      postBbs('x-00000000', 'a', {
+        fetch: fakeFetch(() =>
+          Promise.resolve({
+            status,
+            ok: false,
+            json: () => {
+              read += 1
+              return Promise.resolve({})
+            },
+          } as Response),
+        ).f,
+      })
+    expect(await at(400)).toEqual({ status: 'failed', reason: 'rejected' })
+    expect(await at(502)).toEqual({ status: 'failed', reason: 'http' })
+    expect(read).toBe(0)
   })
 
   it('つながらないは offline(例外にしない)', async () => {
