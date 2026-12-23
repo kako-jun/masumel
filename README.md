@@ -11,7 +11,7 @@ The name masumel (マスメル) comes from the Japanese マス目 (masume, the s
 - [esuna](https://github.com/kako-jun/esuna): an entertainment app for blind people (9 cells per screen).
 - [libra](https://github.com/kako-jun/libra): a communication app for bedridden people, operated with a single switch by automatic scanning (8 cells per screen).
 
-Right now, esuna and libra write their standard trees in code. Drawing the menu screens (the tree of screens) from a panel definition in this format, and an editor in each app's caregiver menu for caregivers to change it, are being built.
+libra draws its menu screens (the tree of screens) from a panel definition in this format and has the shared editor in its caregiver menu. esuna is moving to the same.
 
 ## Contents
 
@@ -23,6 +23,9 @@ Right now, esuna and libra write their standard trees in code. Drawing the menu 
 | [examples/](./examples/) | Small valid example files for libra and esuna |
 | [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject (see the table below) |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected for the one rule it is meant to show |
+| [src/](./src/) | The checks (section 10 of the specification), the YAML writer and the editing functions (TypeScript), and the editor parts (`src/editor/`, Solid) |
+| [dist/](./dist/) | JavaScript and type declarations built from `src/` (`npm run build`). Apps do not build when they install this as a git dependency, so it is committed |
+| [test/](./test/) | Tests of `src/` (vitest) |
 
 Each file in `examples/invalid/` breaks exactly one rule of the JSON Schema. The rules below restate rows of the table in section 10.4 of the specification for each app.
 
@@ -41,12 +44,14 @@ CI checks the following on every push to main and every pull request:
 - The JSON Schema itself is valid against the JSON Schema metaschema.
 - Every file in `examples/` passes the JSON Schema.
 - `examples/invalid/` has files, each of them is rejected by the JSON Schema, and the only error is the one rule in the table above (`scripts/check-invalid-examples.py`).
+- The formatting (Prettier), types (`tsc`) and tests (`npm test`, which also checks that the valid examples pass the checks and the broken ones fail for the rule in the table above) of `src/` and `test/`.
+- `dist/` is the same as a fresh build of `src/` (after changing `src/`, run `npm run build` and commit `dist/` too).
 
 The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
 
 ## How to use
 
-This repository is also an npm package with no dependencies. Add it to `package.json` as a git dependency, pinned to a tag:
+Add it to `package.json` as a git dependency, pinned to a tag or a commit:
 
 ```json
 {
@@ -56,7 +61,9 @@ This repository is also an npm package with no dependencies. Add it to `package.
 }
 ```
 
-Then import the schema as JSON. With bundlers such as Vite, this one line is enough and no extra setup is needed:
+### JSON Schema
+
+Import the schema as JSON. With bundlers such as Vite, this one line is enough and no extra setup is needed:
 
 ```js
 import schema from 'masumel/schema/masumel-1.schema.json'
@@ -70,7 +77,53 @@ import schema from 'masumel/schema/masumel-1.schema.json' with { type: 'json' }
 
 The schema is plain JSON Schema (draft 2020-12), so code in any language can check a panel definition with a JSON Schema library: read the YAML into data, then validate it against the schema.
 
-Code for checking files and the shared editor will be added to this repository later.
+### Checks and YAML writer (`masumel`)
+
+Functions that perform the checks of section 10 (the JSON Schema rules and the tree rules the schema cannot express) without a JSON Schema validator. They have no dependencies. Results are returned as "where and what" (`MasumelIssue`), not as sentences; turning them into readable sentences is the app's job (10.3).
+
+```js
+import { parse } from 'yaml'
+import { checkMasumel, serializeMasumel } from 'masumel'
+
+const result = checkMasumel(parse(text), {
+  app: 'libra', // or 'esuna'
+  locales: ['ja', 'en'],
+  standardBases: ['libra-standard/3'],
+  isKnownIcon: (name) => myIcons.has(name),
+})
+if (result.doc) {
+  // tell result.warnings, then use it; to export, serializeMasumel(result.doc)
+} else {
+  // turn result.errors into readable sentences in the app's words
+}
+```
+
+The editing functions (`addPanel`, `movePanel`, `removePanel`, `resetScreen`, `standardAdditions` and others) are exported here too.
+
+### Editor parts (`masumel/editor`)
+
+Solid parts for the editor in the caregiver menu (11.1). They are shipped as JSX, so the app builds them with Vite and vite-plugin-solid (the app provides `solid-js`). The look is in `masumel/editor.css`; the app sets the colours through variables such as `--mm-text` and `--mm-primary-bg`.
+
+```tsx
+import { PanelEditor } from 'masumel/editor'
+import 'masumel/editor.css'
+
+<PanelEditor
+  app="libra"
+  uiLocale="ja"
+  doc={savedOrStandard}
+  standard={standardTree}
+  check={checkForThisApp}
+  describe={describeIssue}
+  save={(doc) => saveOrReset(doc)} // null resets to the standard tree
+  fixedLabels={(screen, isRoot) => (isRoot ? ['緊急', 'もう一度', 'はい', 'いいえ'] : ['戻る', '緊急'])}
+  isLocked={(screenId, panel) => false}
+  addableTypes={['phrase', 'screen']}
+  urgent
+/>
+```
+
+In vitest tests that use the parts, vite-plugin-solid transforms the JSX as long as masumel is in the app's `package.json` `dependencies`.
 
 ## License
 

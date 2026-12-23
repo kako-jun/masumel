@@ -24,3 +24,24 @@ jobs:
         run: |
           pip install jsonschema==4.25.1 PyYAML==6.0.3
           python scripts/check-invalid-examples.py
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Check the formatting
+        run: npx prettier --check src test scripts vitest.config.ts
+      - name: Check the types
+        run: npm run typecheck
+      - name: Run the tests
+        run: npm test
+      - name: Check that dist/ is the same as a fresh build of src/
+        run: |
+          npm run build
+          git status --porcelain dist
+          test -z "$(git status --porcelain dist)"

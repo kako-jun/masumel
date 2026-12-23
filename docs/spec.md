@@ -24,7 +24,7 @@ This document is written for two purposes:
 - for people to read as a specification;
 - for programs such as AI agents to write correct panel definitions.
 
-People change a panel definition mainly in the editor in the caregiver menu of each app. The editor looks and works the same in both apps. Users are not expected to write a panel definition as text and import it. Importing accepts only a file that passes the checks in section 10.
+People change a panel definition mainly in the editor in the caregiver menu of each app. The editor looks and works the same in both apps (11.1). The editor parts and the code for the checks in section 10 are in this repository, and both apps use the same code. Users are not expected to write a panel definition as text and import it. Importing accepts only a file that passes the checks in section 10.
 
 Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libra [#239](https://github.com/kako-jun/libra/issues/239).
 
@@ -466,6 +466,30 @@ Names of screens whose contents the app builds cannot be used as screen ids or i
 - Panel definitions and settings are exported and imported as **separate files**. Settings such as scanning speed, text size and voice are not part of a panel definition.
 - Importing uses only a file that passes the checks in section 10. If there is an error, the app keeps the current panel definition and returns the result messages.
 
+### 11.1 The editor (caregiver menu)
+
+Both apps put an editor that looks and works the same in their caregiver menu. The parts are `masumel/editor` in this repository; an app only passes its own rules (names of the fixed cells, panels that cannot be changed, the checks, how to save, and so on).
+
+The flow:
+
+1. Choose the screen to fix from the list of screens. The list is the tree followed from the root screen through `screen` panels, indented by depth under the root screen.
+2. The panels of the chosen screen appear in the order of their positions: in libra, the fixed cells and then the panels in order; in esuna, cells 1 to 9. Fixed cells are shown in grey and cannot be pressed.
+3. Choose a panel to change its name, sentence or kind; move it forward or back (libra swaps it with the next panel, esuna with the cell of the next number); or remove it (in esuna the cell becomes an empty cell).
+4. Add a new panel to a screen with room. In esuna, choose an empty cell and the panel goes there.
+5. Press Save. Before saving, the file goes through the checks in section 10. If there is an error, the editor shows the reasons and does not save. Warnings are shown, and the file can still be saved.
+
+Rules:
+
+- **Panels that cannot be changed.** In the file they stay ordinary panels with no mark. The app decides which panels cannot be changed; the editor shows them in grey like the fixed cells, and they cannot be changed, moved or removed (example: "Continue", "Stop" and "Change" on libra's reply screen). Other panels are not swapped with them either. Such a panel cannot be removed directly, and it cannot be removed together with a screen either: a `screen` panel cannot be removed when the screen it goes to, or a screen under that screen, has a panel that cannot be changed. The editor does not show "Remove" for such a `screen` panel and says why it cannot be removed (example: "Reply" on libra's Home cannot be removed, because the reply screen has "Continue", "Stop" and "Change").
+- **The red flag (libra's `urgent`).** A switch appears when a phrase is opened. The editor is only in the caregiver menu, so only caregivers can set or clear it (8.2).
+- **Kinds that can be added.** The app decides. libra can add `phrase`, `screen`, `keyboard` and `pattern`, and cannot add `builtin` (many `builtin` names overlap in role with fixed cells or other entries; 8.3). Adding a `screen` panel also makes the empty screen it goes to (with an id that does not clash, such as `screen-1`). A new `phrase` gets an id such as `custom-1` that does not clash with the phrases on that screen.
+- **What removing removes.** Removing a `screen` panel also removes the screen it goes to and the screens under that screen. Before removing, the editor says how many screens go with it.
+- **Changing the kind.** The name stays. A `screen` panel whose screen has panels cannot change its kind (remove the panels of that screen first).
+- **Pictures (`icon`).** Changing the name of a panel with a picture removes the picture (the picture would no longer match the words).
+- **Reset to standard.** There are two: "Reset this screen to standard" for each screen, and "Reset all screens to standard". Resetting a screen makes its panels the same as in the standard tree, adds from the standard tree the screens it goes to that are not in the file, and removes screens that can no longer be reached. Resetting all removes the saved panel definition and opens the standard tree.
+- **Panels added to the standard.** When the file's `base` has the same name as the current standard tree and an older version, a list appears under the list of screens (12.2). When the version is the same, newer or cannot be read, the list does not appear (so that "Checked" never makes `base` older).
+- **Unused screens.** Screens that cannot be reached from the root screen (an imported file may have them) do not appear on the panel screens (a warning in section 10). The editor says how many there are, and "Remove unused screens" removes them with their panels.
+
 ## 12. Versions
 
 ### 12.1 Format version (`format`)
@@ -479,6 +503,18 @@ Names of screens whose contents the app builds cannot be used as screen ids or i
 - A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/3` and `esuna-standard/1`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen, and `libra-standard/3` is `libra-standard/2` with the entry to pattern composition, `{ type: pattern, label: 文を作る }`, added at the end of "My words"). When the contents of a standard tree change, its version goes up.
 - A user file's `base` is the name and version of the standard tree at the time the user file was made.
 - When the app's standard tree is newer than a file's `base`, the app shows "panels added to the standard" in the caregiver menu, and lets the caregiver add the chosen panels to the file. The app never rewrites a user file on its own.
+- "Panels added to the standard" are panels that the current standard tree has and the user file does not. Whether two panels are the same panel is decided by this key:
+
+  | Panel kind | Key |
+  |---|---|
+  | `phrase` | screen id and `id` |
+  | `screen` | `to` (id of the screen it goes to) |
+  | `keyboard`, `pattern` | screen id and kind |
+  | `builtin` | `name` |
+  | `empty` | no key (not shown) |
+
+- Panels inside a screen that the user file does not have (say, screen A) are not shown one by one. The `screen` panel that goes to screen A is shown as one item; adding it also adds screen A and the screens under screen A from the standard tree (a screen whose id is already in the file is not added).
+- When the caregiver has checked the list (pressed "Checked"), the file's `base` becomes the name and version of the current standard tree.
 
 ## 13. Planned additions
 
@@ -490,8 +526,6 @@ Pattern composition (`pattern`) has been added in a form where the file holds on
 
 ## 14. Open questions
 
-- **Phrases that cannot be removed.** In libra's reply screen, "Continue", "Stop" and "Change" are fixed phrases that caregivers cannot edit. They are not fixed cells, so the file writes them as `phrase`. Whether such "phrases that cannot be removed" are marked in the file, and how the editor treats them (cannot be removed, cannot be changed, cannot be moved — how far), will be decided when the editor is built.
-- **How to identify "panels added to the standard".** The key for treating a panel in a newer standard tree and a panel in a user file as the same panel (screen id and `id` for `phrase`, `to` for `screen`, `name` for `builtin`, and so on) will be decided when the editor is built.
-- **Overlap between libra builtins and other entries.** Among the names in 8.3, `urgentDetail` overlaps with the fixed cell "Emergency", `letters` with `keyboard`, `painIntensity` with `ask`, and `morse` with the Morse entry inside the letter board. How these are handled when placed as `builtin` panels will be decided when the editor is built.
+- **How libra draws builtin panels.** Among the names in 8.3, `urgentDetail` overlaps with the fixed cell "Emergency", `letters` with `keyboard`, `painIntensity` with `ask`, and `morse` with the Morse entry inside the letter board. The editor cannot add `builtin` panels (11.1). For an imported file that has them, today's libra draws only `letters`, as the entry to the letter board, and warns about the others without drawing them. Whether to make this part of the specification is not decided yet.
 - **Entry to the caregiver menu (esuna).** In esuna the entry to the caregiver menu is inside the screen tree (`builtin` `caregiver-menu`). Loading a file without the entry would lock caregivers out of the editor. Whether the checks must require the entry has to be decided.
 - **Length limits.** Limits on the length of `label`, `text` and `title` are not decided yet.

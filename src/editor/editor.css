@@ -1,0 +1,316 @@
+/*
+ * masumel の編集画面の見た目(両アプリで同じ)。色と線はアプリが下の変数で合わせる。
+ * 変数を決めないときは、ブラウザの色(Canvas など)を使う。文字の書体と大きさは、アプリのものを受け継ぐ。
+ * 押せる部品は、高さ 44px 以上にする。
+ */
+.mm-editor {
+  --mm-gap: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mm-gap);
+  min-width: 0;
+  color: var(--mm-text, CanvasText);
+}
+
+.mm-editor *,
+.mm-editor *::before,
+.mm-editor *::after {
+  box-sizing: border-box;
+}
+
+.mm-lead,
+.mm-note,
+.mm-status,
+.mm-hint,
+.mm-field-problem {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mm-note,
+.mm-hint,
+.mm-place {
+  color: var(--mm-muted, GrayText);
+}
+
+.mm-place {
+  margin: 0;
+}
+
+.mm-status {
+  padding: 8px 12px;
+  border-left: 4px solid var(--mm-border, currentColor);
+}
+
+.mm-error,
+.mm-field-problem {
+  color: var(--mm-error, CanvasText);
+}
+
+.mm-status.mm-error {
+  border-left-color: var(--mm-error, currentColor);
+  background: var(--mm-error-bg, transparent);
+}
+
+.mm-status.mm-warn {
+  border-left-color: var(--mm-warn, currentColor);
+  background: var(--mm-warn-bg, transparent);
+}
+
+.mm-savebar,
+.mm-view,
+.mm-additions,
+.mm-unreachable,
+.mm-reset,
+.mm-twostep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mm-gap);
+  min-width: 0;
+}
+
+.mm-unreachable,
+.mm-reset {
+  border-top: 1px solid var(--mm-border, currentColor);
+  padding-top: var(--mm-gap);
+}
+
+.mm-heading,
+.mm-subheading {
+  margin: 0;
+  font-size: 1.15em;
+}
+
+.mm-heading:focus {
+  outline: 2px solid var(--mm-focus, Highlight);
+  outline-offset: 2px;
+}
+
+.mm-issues {
+  padding: 8px 12px;
+  border: 1px solid var(--mm-border, currentColor);
+}
+
+.mm-issues-error {
+  border-color: var(--mm-error, currentColor);
+  background: var(--mm-error-bg, transparent);
+}
+
+.mm-issues-warn {
+  border-color: var(--mm-warn, currentColor);
+  background: var(--mm-warn-bg, transparent);
+}
+
+.mm-issues-title {
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+
+.mm-issues ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.mm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.mm-button,
+.mm-icon-button,
+.mm-row-button {
+  min-height: 44px;
+  font: inherit;
+  color: var(--mm-button-text, ButtonText);
+  background: var(--mm-button-bg, ButtonFace);
+  border: 1px solid var(--mm-border, ButtonBorder);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mm-button {
+  padding: 8px 16px;
+}
+
+.mm-back {
+  align-self: flex-start;
+}
+
+.mm-primary {
+  font-weight: 700;
+  color: var(--mm-primary-text, HighlightText);
+  background: var(--mm-primary-bg, Highlight);
+  border-color: var(--mm-primary-bg, Highlight);
+}
+
+.mm-button:disabled,
+.mm-icon-button:disabled,
+.mm-row-button:disabled {
+  cursor: default;
+  color: var(--mm-disabled-text, GrayText);
+  background: var(--mm-disabled-bg, transparent);
+}
+
+.mm-button:focus-visible,
+.mm-icon-button:focus-visible,
+.mm-row-button:focus-visible,
+.mm-input:focus-visible {
+  outline: 3px solid var(--mm-focus, Highlight);
+  outline-offset: 2px;
+}
+
+.mm-screen-list,
+.mm-panel-list,
+.mm-type-list,
+.mm-addition-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mm-screen-item {
+  padding-left: calc(var(--mm-depth, 0) * 24px);
+}
+
+.mm-row-button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: start;
+}
+
+.mm-row-label {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.mm-row-meta {
+  color: var(--mm-muted, GrayText);
+  font-size: 0.9em;
+}
+
+.mm-panel-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mm-panel-row > .mm-row-button,
+.mm-panel-row > .mm-row-static {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mm-position {
+  flex: 0 0 auto;
+  min-width: 3.5em;
+  color: var(--mm-muted, GrayText);
+  font-size: 0.9em;
+}
+
+.mm-row-static {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--mm-fixed-text, GrayText);
+  background: var(--mm-fixed-bg, transparent);
+  border: 1px dashed var(--mm-border, currentColor);
+  border-radius: 6px;
+}
+
+.mm-locked > .mm-row-button {
+  color: var(--mm-fixed-text, GrayText);
+  background: var(--mm-fixed-bg, transparent);
+  border-style: dashed;
+}
+
+.mm-urgent > .mm-row-button {
+  background: var(--mm-urgent-bg, transparent);
+}
+
+.mm-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.mm-icon-button {
+  min-width: 44px;
+  padding: 0 8px;
+}
+
+.mm-tag {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
+
+.mm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mm-field-name {
+  font-weight: 700;
+  padding: 0;
+}
+
+.mm-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  font: inherit;
+  color: var(--mm-input-text, FieldText);
+  background: var(--mm-input-bg, Field);
+  border: 1px solid var(--mm-border, currentColor);
+  border-radius: 6px;
+}
+
+.mm-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.mm-choice input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.mm-addition {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--mm-border, currentColor);
+}
+
+.mm-addition .mm-button {
+  align-self: flex-end;
+}
