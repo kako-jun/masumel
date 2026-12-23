@@ -1,0 +1,473 @@
+# masumel/1 specification
+
+This is an English translation. The authoritative text is the Japanese version, [spec.ja.md](./spec.ja.md). Where the two differ, the Japanese version wins.
+
+The JSON Schema for machine checking is [../schema/masumel-1.schema.json](../schema/masumel-1.schema.json). Rules that the schema cannot express are listed in "10. Checks the app performs".
+
+## 1. What this format is
+
+`masumel/1` is a format for writing the **tree of screens and panels** of a web app that is operated by pressing panels laid out in a grid. A file written in this format is called a "panel definition" in this document.
+
+The name masumel (マスメル) comes from the Japanese マス目 (masume, the squares of a grid) plus "l", as at the end of language names such as HTML or YAML.
+
+Two apps use this format.
+
+| App | What it is | Cells per screen |
+|---|---|---|
+| [esuna](https://github.com/kako-jun/esuna) | An entertainment app for blind people. The whole screen is split into 9 cells and the user operates it by the position they press | 9 cells (3 × 3) |
+| [libra](https://github.com/kako-jun/libra) | A communication app for bedridden people. With one switch, the user stops a frame that moves on its own (scanning) to choose | 8 cells |
+
+Both apps draw their menu screens (the tree of screens) from a panel definition. Each app ships with a panel definition called the "standard tree". When a caregiver edits it inside the app, a panel definition for that user is made.
+
+This document is written for two purposes:
+
+- for people to read as a specification;
+- for programs such as AI agents to write correct panel definitions.
+
+People change a panel definition mainly in the editor in the caregiver menu of each app. The editor looks and works the same in both apps. Users are not expected to write a panel definition as text and import it. Importing accepts only a file that passes the checks in section 10.
+
+Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libra [#239](https://github.com/kako-jun/libra/issues/239).
+
+## 2. Terms
+
+| Term | Meaning |
+|---|---|
+| Panel definition | One file in this format. It holds the whole tree of screens |
+| Standard tree | The panel definition an app ships with. It has a name and a version (e.g. `libra-standard/1`) |
+| User file | A panel definition that a caregiver changed in the editor and then saved or exported |
+| Screen | One page of panels. One item of `screens` in the file |
+| Panel | An item placed in one cell of a screen. One item of `panels` in the file |
+| Cell | One section of a screen's grid. A place for a panel |
+| Fixed cell | An operation the app always places at a fixed place (libra's "Emergency", esuna's "Back", and so on). It cannot be written in a panel definition |
+| Item the app inserts | An item that appears or disappears depending on settings or state, so the app adds it to the screen. It is not written in a panel definition |
+| Screen whose contents the app builds | A list, a reading view, a player, the letter board and similar screens. They are not written as screens in a panel definition; only the panel that opens them is written |
+| Root screen | The screen shown when the app opens. In libra it is `home`; in esuna it is the screen of kind `MAIN` |
+| Caregiver | A person near the user who sets up the app's settings and panel definition |
+
+## 3. How to write the file
+
+- Write it in YAML, encoded in UTF-8.
+- One file holds the whole tree of screens for one app in one language. Do not split it by screen, and do not write only differences.
+- When a value meant as a string could be read by YAML as a boolean, a number or null (e.g. `yes`, `No`, `true`, `off`, `null`, `1:30`, `.5`), wrap it in double quotes. Also use double quotes when a value inside the `{ ... }` form (flow style) contains `, [ ] { }`, and when a value contains `:` or `#`.
+- Writing each panel on one line in the `{ ... }` form is recommended (this is how standard trees are written).
+- The following key order is recommended. A file with a different order is still correct.
+  - Top: `format`, `app`, `base`, `locale`, `meta`, `screens`
+  - Screen: `id`, `title`, `kind`, `panels`
+  - Panel: `pos`, `type`, `id`, `to`, `name`, `label`, `text`, `ask`, `urgent`, `icon`
+- Keys that are not defined here cannot be written (an unknown key at any level is an error).
+
+## 4. Top-level keys
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `format` | Required | `masumel/1` | Name and version of the format |
+| `app` | Required | `libra` or `esuna` | Which app this panel definition is for |
+| `base` | Required | `<app>-standard/<version>` (e.g. `libra-standard/1`). The version is an integer, 1 or more | Which standard tree this file was made from. A standard tree writes its own name. The app name is the same as `app` |
+| `locale` | Required | Language code: 2 or 3 lowercase letters, optionally followed by subtags, each a `-` and 2 to 8 letters or digits (e.g. `ja`, `en`, `pt-BR`) | Language of the panel texts. One of the languages the app has |
+| `meta` | Optional | See below | Information for people to tell files apart. Not used by the app's behaviour |
+| `screens` | Required | List of screens (one or more) | The whole tree of screens |
+
+Keys of `meta`:
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `title` | Optional | String | Name of this file (e.g. "For the hospital room") |
+| `author` | Optional | String | Name of the person who made it |
+
+## 5. Screens
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `id` | Required | A string that starts with a letter or digit, followed by letters, digits, `-`, `_` or `.` | Name of the screen. Unique within the file |
+| `title` | Required | Non-empty string | Title of the screen. The app reads it aloud or shows it in breadcrumbs and the screen guide |
+| `kind` | Required in esuna only. Not written in libra | `MAIN` or `M` | esuna screen kind (9.1) |
+| `panels` | Required | List of panels (may be empty) | Panels placed on the screen |
+
+Screen ids:
+
+- Screen ids in a standard tree are the screen names in the app's code (libra uses camelCase such as `home`, `reply`, `requests`, `painLocation`, `homeOther`; esuna uses kebab-case such as `main`, `sns-hub`, `settings-audio`).
+- A screen newly added in a user file may have any id that is unique within the file.
+
+Screens are connected as a **tree**.
+
+- From the root screen, the user moves to other screens by following `screen` panels (6.2).
+- Every screen other than the root is pointed to by exactly one `screen` panel. When screen B holds a `screen` panel that points to screen A, B is called the parent of A. The fixed cell "Back" returns to the parent.
+- No `screen` panel points to the root screen.
+
+## 6. Panels
+
+### 6.1 Common keys
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `type` | Required | One of `phrase`, `screen`, `keyboard`, `builtin`, `empty` | Kind of panel |
+| `pos` | Required in esuna. Not written in libra | Integer | Cell number in esuna (9.2). In libra the order of panels decides the position (8.1) |
+
+Each kind of panel can only have the keys in its table below. Any other key is an error.
+
+### 6.2 Keys per kind
+
+#### `phrase` (fixed phrase)
+
+Pressing it conveys a fixed text. libra shows it on screen and reads it aloud; esuna reads it aloud.
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `type` | Required | `phrase` | |
+| `id` | Required | A string that starts with a letter or digit, followed by letters, digits, `-`, `_` or `.` | Name of the phrase. Unique within the screen (the same id may be used on another screen) |
+| `label` | Required | Non-empty string | Short name shown on the panel |
+| `text` | Required | Non-empty string | Text conveyed when pressed |
+| `ask` | Optional | Name of a step defined by the app | A built-in step of the app that the user goes through before the text is conveyed. The only one today is libra's `painIntensity` (pain intensity) |
+| `urgent` | Optional | `true` | libra only. Pressing it conveys the text as an emergency, in red. Without it, the text is conveyed normally |
+| `icon` | Optional | Name of a picture in the app | Picture shown with the panel |
+
+#### `screen` (go to a screen)
+
+Pressing it moves to another screen in the file.
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `type` | Required | `screen` | |
+| `to` | Required | Screen id | Destination. A screen in the same file |
+| `label` | Required | Non-empty string | Short name shown on the panel |
+| `icon` | Optional | Name of a picture in the app | Picture shown with the panel |
+
+#### `keyboard` (letter board)
+
+Pressing it opens the letter board. The app builds the contents of the letter board.
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `type` | Required | `keyboard` | |
+| `label` | Required | Non-empty string | Short name shown on the panel |
+| `icon` | Optional | Name of a picture in the app | Picture shown with the panel |
+
+#### `builtin` (built-in function)
+
+Pressing it runs a built-in function of the app, or opens a screen whose contents the app builds.
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `type` | Required | `builtin` | |
+| `name` | Required | A name defined per app (8.3, 9.4) | Which function |
+| `label` | Required | Non-empty string | Short name shown on the panel |
+| `icon` | Optional | Name of a picture in the app | Picture shown with the panel |
+
+#### `empty` (empty cell)
+
+A cell with nothing in it. Pressing it does nothing.
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `type` | Required | `empty` | |
+
+### 6.3 Pictures (`icon`)
+
+- The value of `icon` is the name of a picture the app has. It starts with a lowercase letter or digit, followed by lowercase letters, digits and `-` (e.g. `more`, `part-chest`).
+- The list of picture names is defined per app and grows with app versions. For a name the app does not know, the app gives a warning and shows the panel without a picture.
+- Today only libra has pictures. If an esuna panel has `icon`, the app gives a warning and shows the panel without a picture.
+
+## 7. Fixed cells and items the app inserts
+
+### 7.1 Fixed cells
+
+A fixed cell is an operation the app always places at a fixed place. It cannot be written in the file.
+
+| App | Screen | Fixed cells | Where the file's panels go |
+|---|---|---|---|
+| libra | Home (`home`) | Emergency, Again, Yes, No (the first 4 cells, in this order) | After the fixed cells, in the order of `panels` |
+| libra | Every other screen | Back, Emergency (the first 2 cells, in this order) | After the fixed cells, in the order of `panels` |
+| esuna | Main menu (kind `MAIN`) | 8 Pause and resume, 9 Screen guide | The cell numbered by `pos` (1 to 7) |
+| esuna | Other screens (kind `M`) | 1 Back, 8 Pause and resume, 9 Screen guide | The cell numbered by `pos` (2 to 7) |
+
+The esuna main menu has nowhere to go back to, so cell 1 is also a cell for an ordinary panel there.
+
+Fixed cells and panels in the file are **told apart by structure, never by wording.** For example, in libra's English, the phrase "背中" (the back of the body) is translated as `Back`, which is spelled the same as the fixed cell "Back" (戻る). A `phrase` with `label: Back` is a phrase, not a fixed cell.
+
+A panel with the same role as a fixed cell is not used even if it is written in the file. The roles of the fixed cells have the following names (reserved names). The app ignores a panel whose `builtin` `name` is a reserved name, and gives a warning.
+
+| App | Reserved names (roles of fixed cells) |
+|---|---|
+| libra | `emergency` (Emergency), `repeat` (Again), `yes` (Yes), `no` (No), `back` (Back) |
+| esuna | `back` (Back), `pause` (Pause and resume), `guide` (Screen guide) |
+
+### 7.2 Items the app inserts
+
+Items that appear or disappear depending on settings or state are inserted by the app. They are not written in the file.
+
+| App | Inserted items |
+|---|---|
+| libra | The entry to Morse input in Home's "More" screen (`homeOther`). It appears after `panels` only when the caregiver turns Morse input on |
+| esuna | Current values (the current speech-rate multiplier, the current volume, the "current" mark on the selected rate, and so on) and wording that changes with state (cell 8's "Pause" and "Resume", and so on) |
+
+Write a label that does not depend on state in a panel's `label` (e.g. esuna's volume panel is `音量` / "Volume"; the app adds the current value).
+
+## 8. libra rules
+
+### 8.1 Screens and positions
+
+- The root screen is the screen with id `home`. The file must contain it.
+- Do not write `kind` on screens. Do not write `pos` on panels.
+- The order of `panels` decides the positions. Panels are placed after the fixed cells in that order, and the scanning frame also moves in that order.
+- A screen has **at most 8 cells**, including fixed cells. The file can have at most 4 panels on Home and at most 6 panels on any other screen (`empty` also counts as one cell). Items the app inserts (7.2) also count toward the 8 cells.
+
+### 8.2 Phrases
+
+- Pressing a phrase with `urgent: true` is treated as part of the emergency (the app goes into the same state as when "Emergency" on Home is pressed, and conveys what happened). The panel is shown with a red face.
+- Only caregivers can add or remove `urgent`. The app never changes `urgent` through the user's own operation. The editor is inside the caregiver menu, and importing is also done from the caregiver menu.
+- Pressing a phrase with `ask: painIntensity` opens the "pain intensity" step before conveying. When an intensity is chosen, the place and the intensity are conveyed together. It is used on phrases for places of pain.
+  - A phrase with both `ask: painIntensity` and `urgent: true` is treated as part of the emergency whatever intensity is chosen.
+  - Even without `urgent`, choosing "very" as the intensity is treated as part of the emergency (an app rule).
+- The entry to the letter board is written as `keyboard`. In the standard tree, Home's "More" screen (`homeOther`) contains `{ type: keyboard, label: 文字盤, icon: letters }`.
+
+### 8.3 builtin names
+
+The values allowed for `name` of a libra `builtin` are the names of the following screens whose contents the app builds. The current standard tree has no `builtin` panels.
+
+| name | Screen it opens |
+|---|---|
+| `urgentDetail` | Emergency details |
+| `emergencyRelease` | End the emergency |
+| `painIntensity` | Pain intensity |
+| `letters` | Letter board (choose a row) |
+| `lettersRow` | Letter board (choose a letter) |
+| `morse` | Morse input |
+
+The screens in this table are not written as screens in the file's `screens`.
+
+### 8.4 Example
+
+```yaml
+format: masumel/1
+app: libra
+base: libra-standard/1
+locale: ja
+screens:
+  - id: home
+    title: ホーム
+    panels:
+      - { type: screen, to: reply, label: 返事, icon: reply }
+      - { type: screen, to: discomfort, label: 不快, icon: discomfort }
+      - { type: screen, to: requests, label: 要望, icon: requests }
+      - { type: screen, to: homeOther, label: その他, icon: more }
+  - id: requests
+    title: 要望
+    panels:
+      - { type: phrase, id: come-here, label: 来てほしい, text: 来てほしいです。, urgent: true }
+      - { type: phrase, id: toilet, label: トイレ, text: トイレに行きたいです。, icon: toilet }
+      - { type: screen, to: requestsMore, label: その他, icon: more }
+```
+
+(This example is only a part. Screens such as `reply` are missing, so it fails the checks as it is. A complete correct file is in [../examples/libra-minimal.yaml](../examples/libra-minimal.yaml).)
+
+## 9. esuna rules
+
+### 9.1 Screen kinds
+
+Every esuna screen must have `kind`. A panel definition can contain the following two kinds.
+
+| kind | Meaning | Numbers allowed in `pos` |
+|---|---|---|
+| `MAIN` | Main menu. The root screen. Has nowhere to go back to | 1 to 7 |
+| `M` | Menu. Holds destinations, values to choose and items that run on the spot | 2 to 7 |
+
+- The file contains exactly one screen of kind `MAIN`.
+- Screens of the kinds list (L), reading view (R), player (P, P2) and list of the user's own items (O) are screens whose contents the app builds. They are not written as screens in a panel definition; their entries are written as `builtin`.
+
+### 9.2 Positions
+
+- The 9 cells are numbered like a numeric keypad, from 1 at the top left to 9 at the bottom right.
+
+  ```
+  1  2  3
+  4  5  6
+  7  8  9
+  ```
+
+- Every panel must have `pos`: 1 to 7 on a `MAIN` screen, 2 to 7 on an `M` screen. 1 (on `M`), 8 and 9 are fixed cells and cannot be written.
+- The same `pos` cannot be used twice on one screen.
+- A cell whose number is not written is an empty cell (the same as `empty`). Standard trees and the editor also write empty cells as `empty`.
+- The order of `panels` does not affect the display. Ordering by `pos` is recommended.
+- The meaning of positions (the promise that pressing the same number always does the same kind of thing) follows esuna's document "[9-cell UI fixed layout rules](https://github.com/kako-jun/esuna/blob/main/docs/grid-layout.md)". Only `MAIN` and `M` screens can be written in a panel definition, and both kinds may freely hold destinations, values and operations at 2 to 7 (1 to 7 for `MAIN`).
+
+### 9.3 Not available in esuna
+
+- `urgent`: esuna has no emergency. Writing it is an error.
+- `ask`: esuna has no step before conveying. Writing it is an error.
+- `keyboard`: esuna has no letter board. Writing it is an error.
+
+### 9.4 builtin names
+
+The values allowed for `name` of an esuna `builtin` are:
+
+| name | What it does |
+|---|---|
+| `novel-list` | Opens the list of Aozora Bunko works |
+| `resume-latest-progress` | Continue from before (resumes the most recent item) |
+| `hatena-hot` | Opens the list of popular Hatena Bookmark articles |
+| `hatena-latest` | Opens the list of newest Hatena Bookmark articles |
+| `rss-feeds` | Opens the list of RSS feeds |
+| `read-weather` | Reads today's weather |
+| `sns-mastodon` | Opens public Mastodon posts |
+| `sns-bluesky` | Opens public Bluesky posts |
+| `podcast-list` | Opens the list of podcast shows |
+| `radio-stations` | Opens the list of radio stations |
+| `read-time` | Reads the current time |
+| `favorites` | Opens the list of favorites |
+| `autoplay-player` | Starts autoplay |
+| `timer` | Opens the list of timers |
+| `voice-memo` | Opens voice memos |
+| `continue-reading` | Opens the list of items to continue |
+| `volume` | Switches the volume (the app adds the current value) |
+| `next-values` | Reads the guide to the next value |
+| `speech-rate-0.5` | Sets the speech rate to 0.5× |
+| `speech-rate-0.7` | Sets the speech rate to 0.7× |
+| `speech-rate-1` | Sets the speech rate to 1× |
+| `speech-rate-1.5` | Sets the speech rate to 1.5× |
+| `speech-rate-2` | Sets the speech rate to 2× |
+| `caregiver-menu` | Opens the caregiver menu |
+
+### 9.5 Example
+
+```yaml
+format: masumel/1
+app: esuna
+base: esuna-standard/1
+locale: ja
+screens:
+  - id: main
+    title: メインメニュー
+    kind: MAIN
+    panels:
+      - { pos: 1, type: screen, to: news-hub, label: ニュース }
+      - { pos: 2, type: builtin, name: novel-list, label: 青空文庫 }
+      - { pos: 3, type: empty }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: builtin, name: resume-latest-progress, label: 前回の続きから }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: news-hub
+    title: ニュース
+    kind: M
+    panels:
+      - { pos: 2, type: builtin, name: hatena-hot, label: はてなブックマーク 人気 }
+      - { pos: 3, type: empty }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: builtin, name: read-weather, label: 今日の天気を読む }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+```
+
+(This file has no entry to the caregiver menu, so it is not suitable for real use. A complete usable file is in [../examples/esuna-minimal.yaml](../examples/esuna-minimal.yaml).)
+
+## 10. Checks the app performs
+
+### 10.1 When to check
+
+The app **always** checks a panel definition when it loads it. All of the following go through the same checks:
+
+- an imported file;
+- the panel definition saved on the device (every time the app starts);
+- the app's standard tree.
+
+### 10.2 Order and severity
+
+Checks run in this order:
+
+1. Can it be read as YAML?
+2. Does it match the JSON Schema (`schema/masumel-1.schema.json`)?
+3. Does it follow the rules in 10.4 that the schema cannot express?
+
+Findings are split into **errors** and **warnings**.
+
+| Severity | What the app does |
+|---|---|
+| Error | Does not load the file at all. Keeps the panel definition in use (if the panel definition saved on the device has an error, the app opens with the standard tree) |
+| Warning | Loads the file. Panels with a warning are handled as the table in 10.4 says |
+
+The app collects every error and warning and returns them all. It does not stop at the first one.
+
+### 10.3 Result messages
+
+The app returns the results as **sentences that can be read aloud**. Each sentence says where (the place) and why it is wrong (the reason). The raw output of a schema validator (such as JSON paths) is not shown as it is.
+
+- The place is given by the screen's title and id and the panel's position. In libra the position is "the n-th panel" (counting the first item of `panels` as 1st). In esuna it is "cell n" (`pos`).
+- The reason says what differs from the rules and how to make it correct.
+
+Examples (translated from Japanese):
+
+- "Screen 'Requests' (requests), 3rd panel: the destination screen requestsMore is not in this file."
+- "Screen 'Home' (home): there are 5 panels. Home can hold at most 4 panels — 8 cells in total with the 4 fixed cells."
+- "Screen 'SNS' (sns-hub), cell 1: cell 1 is the fixed 'Back' cell, so no panel can be placed there. Use cells 2 to 7."
+- "Screen 'More' (homeOther), 2nd panel: there is no panel type phrse. Use one of phrase, screen, keyboard, builtin, empty."
+- "The file format is not masumel/1. This app can read masumel/1."
+
+### 10.4 List of checks
+
+Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rules marked "No" are checked only by the app.
+
+| Rule | Severity | Schema |
+|---|---|---|
+| `format` is `masumel/1` | Error | Yes |
+| `app` is `libra` or `esuna` | Error | Yes |
+| Required keys are present; no undefined keys | Error | Yes |
+| A panel's `type` is one of the 5 kinds | Error | Yes |
+| The app name in `base` equals `app` | Error | Yes |
+| Screen ids are unique within the file | Error | No |
+| The screen in a `screen` panel's `to` is in the same file | Error | No |
+| A root screen exists (`home` in libra; exactly one `MAIN` in esuna) | Error | Yes |
+| No `screen` panel points to the root screen | Error | No |
+| No screen other than the root is pointed to by two or more `screen` panels | Error | No |
+| Every screen can be reached from the root screen | Warning (unreachable screens are not used) | No |
+| A `phrase`'s `id` is unique within its screen | Error | No |
+| A `builtin`'s `name` is in the name list of the app in `app` (8.3, 9.4) or is a reserved name (7.1) | Error | Yes |
+| A `builtin`'s `name` is a reserved name (a fixed-cell role) | Warning (the panel with the reserved name is ignored) | No |
+| The value of `ask` is a step name of the app in `app` (`painIntensity` in libra) | Error | Yes |
+| The app knows the `icon` name | Warning (shown without a picture) | No |
+| The app has the `locale` language | Error | No |
+| The app knows the standard tree in `base` | Warning ("panels added to the standard" cannot be offered) | No |
+| libra: no `kind` on screens and no `pos` on panels | Error | Yes |
+| libra: at most 4 panels on Home and at most 6 on other screens | Error | Yes |
+| libra: at most 8 cells per screen including items the app inserts (see also §14) | Error | No |
+| libra: only caregivers can add or remove `urgent` | App rule (not a file check) | No |
+| esuna: `kind` (`MAIN` or `M`) on screens and `pos` on panels | Error | Yes |
+| esuna: `pos` is 1 to 7 on `MAIN` and 2 to 7 on `M` | Error | Yes |
+| esuna: the same `pos` is not used twice on one screen | Error | Yes |
+| esuna: no `urgent`, `ask` or `keyboard` | Error | Yes |
+
+## 11. Saving, exporting and importing
+
+- The app saves a panel definition as the **whole tree**, not as differences from the standard tree.
+- The saved file's `base` holds the name and version of the standard tree it was made from.
+- Panel definitions and settings are exported and imported as **separate files**. Settings such as scanning speed, text size and voice are not part of a panel definition.
+- Importing uses only a file that passes the checks in section 10. If there is an error, the app keeps the current panel definition and returns the result messages.
+
+## 12. Versions
+
+### 12.1 Format version (`format`)
+
+- The current version is `masumel/1`. There is no earlier form.
+- An app loads only files of versions it can read. Any other version is an error.
+- The format number goes up when the meaning of a correct `masumel/1` file changes, or when a correct file becomes incorrect. **Adding** panel kinds, keys, `builtin` names or `ask` step names does not raise the number. If an app made before such an addition reads a file made after it, the unknown kind or name is an error, and the app returns the reason as in 10.3.
+
+### 12.2 Standard tree version (`base`)
+
+- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/1` and `esuna-standard/1`). When the contents of a standard tree change, its version goes up.
+- A user file's `base` is the name and version of the standard tree at the time the user file was made.
+- When the app's standard tree is newer than a file's `base`, the app shows "panels added to the standard" in the caregiver menu, and lets the caregiver add the chosen panels to the file. The app never rewrites a user file on its own.
+
+## 13. Planned additions
+
+The following panel kinds will be added in a later version once their contents are decided. They are not in the current schema. Writing them for a current app is an error (unknown kind).
+
+- `pattern`: pattern-based composition
+- `bbs`: bulletin board (BBS)
+
+## 14. Open questions
+
+- **Phrases that cannot be removed.** In libra's reply screen, "Continue", "Stop" and "Change" are fixed phrases that caregivers cannot edit. They are not fixed cells, so the file writes them as `phrase`. Whether such "phrases that cannot be removed" are marked in the file, and how the editor treats them (cannot be removed, cannot be changed, cannot be moved — how far), will be decided when the editor is built.
+- **How to identify "panels added to the standard".** The key for treating a panel in a newer standard tree and a panel in a user file as the same panel (screen id and `id` for `phrase`, `to` for `screen`, `name` for `builtin`, and so on) will be decided when the editor is built.
+- **Overlap between libra builtins and other entries.** Among the names in 8.3, `urgentDetail` overlaps with the fixed cell "Emergency", `letters` with `keyboard`, `painIntensity` with `ask`, and `morse` with the Morse entry the app inserts. How these are handled when placed as `builtin` panels will be decided when the editor is built.
+- **Items inserted by settings and the 8-cell limit (libra).** A file with 6 panels on Home's "More" screen fits in 8 cells while Morse input is off, but needs 9 cells while it is on. What happens when settings change after loading has to be decided.
+- **Entry to the caregiver menu (esuna).** In esuna the entry to the caregiver menu is inside the screen tree (`builtin` `caregiver-menu`). Loading a file without the entry would lock caregivers out of the editor. Whether the checks must require the entry has to be decided.
+- **Length limits.** Limits on the length of `label`, `text` and `title` are not decided yet.
