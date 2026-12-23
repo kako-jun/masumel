@@ -6,6 +6,7 @@ export const PANEL_KEY_ORDER = [
     'to',
     'name',
     'label',
+    'boards',
     'text',
     'ask',
     'urgent',
@@ -61,6 +62,11 @@ function doubleQuoted(value) {
     }
     return `${out}"`;
 }
+/** 掲示板の板の一覧を、フロー形式の並び([{ id: ..., name: ... }, ...])にする */
+function flowBoards(boards) {
+    const items = boards.map((board) => `{ id: ${yamlScalar(board.id, 'flow')}, name: ${yamlScalar(board.name, 'flow')} }`);
+    return `[${items.join(', ')}]`;
+}
 /** パネル 1 つを、決まったキー順のフロー形式({ type: ..., label: ... })にする */
 function flowPanel(panel) {
     const fields = panel;
@@ -69,7 +75,12 @@ function flowPanel(panel) {
         const value = fields[key];
         if (value === undefined)
             continue;
-        parts.push(`${key}: ${typeof value === 'string' ? yamlScalar(value, 'flow') : String(value)}`);
+        const text = typeof value === 'string'
+            ? yamlScalar(value, 'flow')
+            : Array.isArray(value)
+                ? flowBoards(value)
+                : String(value);
+        parts.push(`${key}: ${text}`);
     }
     return `{ ${parts.join(', ')} }`;
 }

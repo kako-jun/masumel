@@ -47,3 +47,4 @@ screens:
     title: その他
     panels:
       - { type: keyboard, label: 文字盤, icon: letters }
+      - { type: bbs, label: 掲示板, boards: [{ id: github-9731ab06, name: 雑談 }] }

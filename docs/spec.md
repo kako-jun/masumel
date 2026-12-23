@@ -40,7 +40,9 @@ Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libr
 | Cell | One section of a screen's grid. A place for a panel |
 | Fixed cell | An operation the app always places at a fixed place (libra's "Emergency", esuna's "Back", and so on). It cannot be written in a panel definition |
 | Item the app inserts | An item that appears or disappears depending on settings or state, so the app adds it to the screen. It is not written in a panel definition |
-| Screen whose contents the app builds | A list, a reading view, a player, the letter board, the steps of pattern composition and similar screens. They are not written as screens in a panel definition; only the panel that opens them is written |
+| Screen whose contents the app builds | A list, a reading view, a player, the letter board, the steps of pattern composition, the posts of the message board and similar screens. They are not written as screens in a panel definition; only the panel that opens them is written |
+| Message board | A place where users leave written posts for each other and read them later (a BBS). It is not a tool for talking on the spot |
+| Board | One topic place inside the message board (e.g. "Chat"). One Nostalgic BBS board is one board (6.4) |
 | Root screen | The screen shown when the app opens. In libra it is `home`; in esuna it is the screen of kind `MAIN` |
 | Caregiver | A person near the user who sets up the app's settings and panel definition |
 
@@ -53,7 +55,8 @@ Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libr
 - The following key order is recommended. A file with a different order is still correct.
   - Top: `format`, `app`, `base`, `locale`, `meta`, `screens`
   - Screen: `id`, `title`, `kind`, `panels`
-  - Panel: `pos`, `type`, `id`, `to`, `name`, `label`, `text`, `ask`, `urgent`, `icon`
+  - Panel: `pos`, `type`, `id`, `to`, `name`, `label`, `boards`, `text`, `ask`, `urgent`, `icon`
+  - Board (6.4): `id`, `name`
 - Keys that are not defined here cannot be written (an unknown key at any level is an error).
 
 ## 4. Top-level keys
@@ -100,7 +103,7 @@ Screens are connected as a **tree**.
 
 | Key | Required | Value | Meaning |
 |---|---|---|---|
-| `type` | Required | One of `phrase`, `screen`, `keyboard`, `pattern`, `builtin`, `empty` | Kind of panel |
+| `type` | Required | One of `phrase`, `screen`, `keyboard`, `pattern`, `bbs`, `builtin`, `empty` | Kind of panel |
 | `pos` | Required in esuna. Not written in libra | Integer | Cell number in esuna (9.2). In libra the order of panels decides the position (8.1) |
 
 Each kind of panel can only have the keys in its table below. Any other key is an error.
@@ -152,6 +155,17 @@ Pressing it starts pattern composition. Pattern composition makes a sentence by 
 | `label` | Required | Non-empty string | Short name shown on the panel |
 | `icon` | Optional | Name of a picture in the app | Picture shown with the panel |
 
+#### `bbs` (message board)
+
+Pressing it opens the message board. The app builds the contents of the screen that reads the posts (and of the screen that writes, which a later version adds). The file holds only this entry panel and the list of boards that can be read (6.4). Both libra and esuna can use it.
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `type` | Required | `bbs` | |
+| `label` | Required | Non-empty string | Short name shown on the panel |
+| `boards` | Required | A list of boards (1 to 6; 6.4) | The boards that can be read when it is pressed. With two or more, the app first shows a screen to choose the board |
+| `icon` | Optional | Name of a picture in the app | Picture shown with the panel |
+
 #### `builtin` (built-in function)
 
 Pressing it runs a built-in function of the app, or opens a screen whose contents the app builds.
@@ -176,6 +190,34 @@ A cell with nothing in it. Pressing it does nothing.
 - The value of `icon` is the name of a picture the app has. It starts with a lowercase letter or digit, followed by lowercase letters, digits and `-` (e.g. `more`, `part-chest`).
 - The list of picture names is defined per app and grows with app versions. For a name the app does not know, the app gives a warning and shows the panel without a picture.
 - Today only libra has pictures. If an esuna panel has `icon`, the app gives a warning and shows the panel without a picture.
+
+### 6.4 Boards of the message board (`boards`)
+
+A board is one [Nostalgic BBS](https://github.com/kako-jun/nostalgic) board. Boards are shared by both apps: users of libra and users of esuna read the same board.
+
+A board has only the following keys. A key not in the table is an error.
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `id` | Required | The public id of a Nostalgic BBS board. It starts with a lowercase letter or digit, followed by lowercase letters, digits, `_` and `-`, and ends with `-` and 8 hex digits (e.g. `github-9731ab06`) | Which board |
+| `name` | Required | Non-empty string | The board's name. Shown and read on the screen to choose the board |
+
+- Within one panel, the same `id` cannot be written twice.
+- A panel has 1 to 6 boards. The limit of 6 keeps the screen to choose the board within cells 2 to 7 of esuna and within the 6 cells of a libra screen.
+- With only one board, the app does not show the screen to choose the board; it opens the screen that reads that board's posts.
+- **How the public id is made.** Nostalgic BBS decides the public id from the URL given when the board is created (this document calls it the board's "key URL"). The public id is "the part of the key URL's host name (without a leading `www.`) up to the first `.`" and "the first 8 characters of the key URL's SHA-256 in hex", joined with `-`. `bbsBoardId` in this repository (`src/bbs.ts`) makes it the same way.
+- **Only the board's owner creates a board.** The owner calls Nostalgic BBS's `create` with a token (password) only the owner knows. A panel definition holds neither the token nor the key URL; it holds only the public id.
+- **When a board does not exist yet or cannot be read.** When a board has not been created yet (the server answers 404 with `BBS not found` in the body's `error`), and when the connection fails, the app does not stop its main work (libra's emergency and conveying, esuna's reading aloud). The screen that reads the posts shows a calm sentence such as "No posts yet" or "Cannot read it now", and every other operation keeps working. A 404 that does not say the board is missing (a wrong API address, an answer from a device on the way, and so on) does not show that the board is missing, so it is treated as a failure to read.
+- **Parts for reading.** The function that reads posts (`readBbs`) and the function that turns a post into text that is easy to read aloud (`speakableBbsText`) are in this repository, and both apps use the same ones. `speakableBbsText` reads only the body (not the author's name or the time), turns ">>1" into "To 1.", turns ">>1-3" into "To 1 to 3.", turns URLs into "link", and skips lines that are pictures drawn with characters. A URL ends where the ASCII characters end, so Japanese text right after it is still read. Sentence marks at the end of a URL (`.` `,` `)` `!` `?` `:` `;` `'` `"` `]` `>`) are not part of the URL and are kept as they are. A `)` is part of the URL only when the URL has a matching `(` in it ("(https://example.com/a)." becomes "(link)."). A line made only of sentence marks, such as "！！！！" or "…………", is read, not skipped as a picture. Four or more of the same character in a row (such as "wwww") become three, but digits are never shortened (so "10000" and phone numbers stay the same). `readBbs` cuts a post's body to 420 characters and the author's name to 20 characters (the limits of Nostalgic BBS).
+- Today's apps only read boards. The screen to write will be added in a later version of the apps (the file format stays the same).
+
+The standard trees have the following one board (held by the `bbs` panel of both apps' standard trees).
+
+| Name (ja / en) | Key URL | Public id |
+|---|---|---|
+| 雑談 / Chat | `https://github.com/kako-jun/masumel/bbs/zatsudan` | `github-9731ab06` |
+
+The key URL is a name to tell the board apart, not a page to open (opening it in a browser does not show the board). It has no `#` so that, when the owner pastes the `create` URL into the browser's address bar as it is, nothing after a `#` is cut off.
 
 ## 7. Fixed cells and items the app inserts
 
@@ -232,7 +274,8 @@ Write a label that does not depend on state in a panel's `label` (e.g. esuna's v
   - Even without `urgent`, choosing "very" as the intensity is treated as part of the emergency (an app rule).
 - The entry to the letter board is written as `keyboard`. In the standard tree, Home's "More" screen (`homeOther`) contains `{ type: keyboard, label: 文字盤, icon: letters }`.
 - The entry to pattern composition is written as `pattern`. In the standard tree, the "My words" screen (`myPhrases`, inside Home's "More" screen) ends with `{ type: pattern, label: 文を作る }`.
-- A sentence made on the letter board or by pattern composition can be added, by the user's own action, as a phrase to a screen of the panel definition (registering a phrase). The added phrase is saved as a `phrase` like any other, without `urgent`. The standard tree's "My words" screen is where registered phrases go; it starts with only the entry to pattern composition (`pattern`).
+- A sentence made on the letter board or by pattern composition can be added, by the user's own action, as a phrase to a screen of the panel definition (registering a phrase). The added phrase is saved as a `phrase` like any other, without `urgent`. The standard tree's "My words" screen is where registered phrases go; it starts with only the entry to pattern composition (`pattern`) and the entry to the message board (`bbs`). Registered phrases go before these two.
+- The entry to the message board is written as `bbs`. In the standard tree, "My words" ends (after the entry to pattern composition) with `{ type: bbs, label: 掲示板, boards: [{ id: github-9731ab06, name: 雑談 }] }`. Home's "More" screen has all 6 cells filled, so it is placed on "My words", which has free cells. The positions and times of everyday phrases do not change.
 
 ### 8.3 builtin names
 
@@ -250,6 +293,8 @@ The values allowed for `name` of a libra `builtin` are the names of the followin
 The names in this table are used neither as screen ids in the file's `screens` nor in a `screen` panel's `to`. Screens whose contents the app builds are entered through `builtin` (libra's letter board through `keyboard`, pattern composition through `pattern`; 8.2). The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
 
 libra also has app-internal screens that cannot be entered from a file (the screen for the finished sentence, and the screen for choosing where to register it as a phrase). The finished-sentence screen opens after the letter board's "Done", and after the steps chosen in order in pattern composition. Their ids start with `@` (`@sentence`, `@sentenceRegister`). `@` is not a character allowed in a screen id ([5](#5-screens)), so they never clash with a file's screen ids or `to`. They are not `builtin` names either, so a file cannot have an entry to them.
+
+The screens of the message board also have ids starting with `@`: the screen to choose the board (`@bbsBoards`, only with two or more boards) and the screen that reads the posts (`@bbs`). Both are entered from a `bbs` panel. The screen that reads the posts shows up to 5 newest posts large; choosing one by scanning reads it aloud. Its last cell is "Read again".
 
 The ids of the steps of pattern composition also start with `@`. Pattern composition starts from a `pattern` panel, and the user chooses the steps What (`@patternWhat`), What to do (`@patternAction`) and How much (`@patternAmount`) in order. The steps When (`@patternWhen`) and Where (`@patternWhere`) open from "Add when" and "Add where" on the finished-sentence screen (`@sentence`) of pattern composition. These step screens can be entered only from inside the app. They are not `builtin` names, so a file cannot have a `builtin` entry to them.
 
@@ -291,6 +336,7 @@ Every esuna screen must have `kind`. A panel definition can contain the followin
 
 - The file contains exactly one screen of kind `MAIN`.
 - Screens of the kinds list (L), reading view (R), player (P, P2) and list of the user's own items (O) are screens whose contents the app builds. They are not written as screens in a panel definition; their entries are written as `builtin`.
+- The screen to choose a board of the message board (kind M, only with two or more boards, boards placed from cell 2 in order) and the screen that reads the posts (kind R, the same layout as the SNS posts screen) are also screens whose contents the app builds. Their entry is written as `bbs`. In the standard tree, cell 4 of "SNS" (`sns-hub`) has `{ pos: 4, type: bbs, label: 掲示板, boards: [{ id: github-9731ab06, name: 雑談 }] }` (a new destination goes to the smallest free number of the hub).
 
 ### 9.2 Positions
 
@@ -442,7 +488,7 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | `format` is `masumel/1` | Error | Yes |
 | `app` is `libra` or `esuna` | Error | Yes |
 | Required keys are present; no undefined keys | Error | Yes |
-| A panel's `type` is one of the 6 kinds | Error | Yes |
+| A panel's `type` is one of the 7 kinds | Error | Yes |
 | The app name in `base` equals `app` | Error | Yes |
 | Screen ids are unique within the file | Error | No |
 | The screen in a `screen` panel's `to` is in the same file | Error | No |
@@ -453,6 +499,9 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | No screen other than the root is pointed to by two or more `screen` panels | Error | No |
 | Every screen can be reached from the root screen | Warning (unreachable screens are not used) | No |
 | A `phrase`'s `id` is unique within its screen | Error | No |
+| A `bbs` panel has 1 to 6 boards (6.4) | Error | Yes |
+| A board of a `bbs` panel has only `id` and `name`, `id` has the form of a public id, and `name` is not empty (6.4) | Error | Yes |
+| Board `id`s are unique within a `bbs` panel (6.4) | Error | No |
 | A `builtin`'s `name` is in the name list of the app in `app` (8.3, 9.4) or is a reserved name (7.1) | Error | Yes |
 | A `builtin`'s `name` is a reserved name (a fixed-cell role) | Warning (the panel with the reserved name is ignored) | No |
 | The value of `ask` is a step name of the app in `app` (`painIntensity` in libra) | Error | Yes |
@@ -493,7 +542,8 @@ Rules:
 
 - **Panels that cannot be changed.** In the file they stay ordinary panels with no mark. The app decides which panels cannot be changed; the editor shows them in grey like the fixed cells, and they cannot be changed, moved or removed (example: "Continue", "Stop" and "Change" on libra's reply screen). Other panels are not swapped with them either. Such a panel cannot be removed directly, and it cannot be removed together with a screen either: a `screen` panel cannot be removed when the screen it goes to, or a screen under that screen, has a panel that cannot be changed. The editor does not show "Remove" for such a `screen` panel and says why it cannot be removed (example: "Reply" on libra's Home cannot be removed, because the reply screen has "Continue", "Stop" and "Change").
 - **The red flag (libra's `urgent`).** A switch appears when a phrase is opened. The editor is only in the caregiver menu, so only caregivers can set or clear it (8.2).
-- **Kinds that can be added.** The app decides. libra can add `phrase`, `screen`, `keyboard` and `pattern`, and cannot add `builtin` (many `builtin` names overlap in role with fixed cells or other entries; 8.3). Adding a `screen` panel also makes the empty screen it goes to (with an id that does not clash, such as `screen-1`). A new `phrase` gets an id such as `custom-1` that does not clash with the phrases on that screen. An app that can add `builtin` decides which features can be chosen and passes them to the editor. When a `builtin` panel is opened, the editor shows a "Feature it runs when pressed" field, where the feature (`name`) is chosen. A new `builtin` panel gets the first of those features that is not yet in the file, and its name becomes that feature's name. When every feature that can be chosen is already in the file, it gets the first feature that can be chosen (so two panels run the same feature; it can be chosen again later). For a panel whose current feature is not among those that can be chosen (for example, one from an imported file), the field shows the current feature first, by its `name`, with a note that it is not in the list of features that can be chosen. When the feature is chosen again and the panel's name is still the previous feature's name or empty, the name becomes the new feature's name. A name the caregiver wrote is kept.
+- **Kinds that can be added.** The app decides. libra can add `phrase`, `screen`, `keyboard`, `pattern` and `bbs`, and cannot add `builtin` (many `builtin` names overlap in role with fixed cells or other entries; 8.3). Adding a `screen` panel also makes the empty screen it goes to (with an id that does not clash, such as `screen-1`). A new `phrase` gets an id such as `custom-1` that does not clash with the phrases on that screen. An app that can add `builtin` decides which features can be chosen and passes them to the editor. When a `builtin` panel is opened, the editor shows a "Feature it runs when pressed" field, where the feature (`name`) is chosen. A new `builtin` panel gets the first of those features that is not yet in the file, and its name becomes that feature's name. When every feature that can be chosen is already in the file, it gets the first feature that can be chosen (so two panels run the same feature; it can be chosen again later). For a panel whose current feature is not among those that can be chosen (for example, one from an imported file), the field shows the current feature first, by its `name`, with a note that it is not in the list of features that can be chosen. When the feature is chosen again and the panel's name is still the previous feature's name or empty, the name becomes the new feature's name. A name the caregiver wrote is kept.
+- **Boards of the message board (`bbs`).** An app that can add `bbs` passes the boards it knows (the boards of the standard tree) to the editor. A new `bbs` panel has all the boards passed (but at most 6: when the app passes more than 6, it has only the first 6). When a `bbs` panel is opened, a "Boards to read" field lists the current boards and the boards the app knows that are not there now, and they can be put in or taken off (a board put in is added at the end; the last one cannot be taken off; with 6 boards, no other board can be put in until one is taken off). A current board the app does not know (for example, one from an imported file) has a note that the app does not know it. The editor does not change a board's `id` or `name` (the owner creates boards on the server; caregivers do not; 6.4).
 - **What removing removes.** Removing a `screen` panel also removes the screen it goes to and the screens under that screen. Before removing, the editor says how many screens go with it.
 - **Changing the kind.** The name stays. A `screen` panel whose screen has panels cannot change its kind (remove the panels of that screen first).
 - **Pictures (`icon`).** Changing the name of a panel with a picture removes the picture (the picture would no longer match the words).
@@ -511,7 +561,7 @@ Rules:
 
 ### 12.2 Standard tree version (`base`)
 
-- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/3` and `esuna-standard/1`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen, and `libra-standard/3` is `libra-standard/2` with the entry to pattern composition, `{ type: pattern, label: 文を作る }`, added at the end of "My words"). When the contents of a standard tree change, its version goes up.
+- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/4` and `esuna-standard/2`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen, `libra-standard/3` is `libra-standard/2` with the entry to pattern composition, `{ type: pattern, label: 文を作る }`, added at the end of "My words", `libra-standard/4` is `libra-standard/3` with the entry to the message board (`bbs`) added at the end of "My words", and `esuna-standard/2` is `esuna-standard/1` with the entry to the message board (`bbs`) added at cell 4 of "SNS"). When the contents of a standard tree change, its version goes up.
 - A user file's `base` is the name and version of the standard tree at the time the user file was made.
 - When the app's standard tree is newer than a file's `base`, the app shows "panels added to the standard" in the caregiver menu, and lets the caregiver add the chosen panels to the file. The app never rewrites a user file on its own.
 - "Panels added to the standard" are panels that the current standard tree has and the user file does not. Whether two panels are the same panel is decided by this key:
@@ -520,7 +570,7 @@ Rules:
   |---|---|
   | `phrase` | screen id and `id` |
   | `screen` | `to` (id of the screen it goes to) |
-  | `keyboard`, `pattern` | screen id and kind |
+  | `keyboard`, `pattern`, `bbs` | screen id and kind |
   | `builtin` | `name` |
   | `empty` | no key (not shown) |
 
@@ -529,9 +579,7 @@ Rules:
 
 ## 13. Planned additions
 
-The following panel kinds will be added in a later version once their contents are decided. They are not in the current schema. Writing them for a current app is an error (unknown kind).
-
-- `bbs`: bulletin board (BBS)
+The message board (`bbs`) has been added in a form where the file holds the entry panel and the list of boards (6.2, 6.4; masumel 1.3.0). The screen to write on the message board will be added in a later version of the apps. Adding it is not expected to change the file format.
 
 Pattern composition (`pattern`) has been added in a form where the file holds only the entry panel (6.2). Whether the steps, options and sentence templates can be written in the file (so that caregivers can change the options) will be decided in a later version.
 

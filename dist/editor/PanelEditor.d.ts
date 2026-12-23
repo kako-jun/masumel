@@ -1,7 +1,7 @@
 import { type JSX } from 'solid-js';
 import type { MasumelCheckResult, MasumelIssue } from '../check.js';
 import { type LockedPanel } from '../edit.js';
-import type { MasumelApp, MasumelDoc, PanelDef, PanelType, ScreenDef } from '../types.js';
+import type { BbsBoard, MasumelApp, MasumelDoc, PanelDef, PanelType, ScreenDef } from '../types.js';
 import { type EditorMessages } from './messages.js';
 /** 伝える前の段(libra の痛みの強さなど)の選択肢 */
 export interface AskOption {
@@ -45,6 +45,11 @@ export interface PanelEditorProps {
      * まだパネル定義に無い最初の機能になる。今の機能がこの一覧に無いときも、今の機能は選べるように出す
      */
     builtins?: readonly BuiltinOption[];
+    /**
+     * 掲示板のパネル(bbs)で読める板(アプリが知っている板。addableTypes に bbs を入れたときに使う)。新しい掲示板の
+     * パネルは、この板を全部持つ。パネルを開くと、この板と今の板を並べて、読む板を選べる(1 つは残す)
+     */
+    bbsBoards?: readonly BbsBoard[];
     /** 赤フラグ(押すと緊急になる)の切り替えを出すか。libra だけ */
     urgent?: boolean;
     /** 画面ごとの、伝える前の段の選択肢(libra の痛い場所の画面の、痛みの強さ) */

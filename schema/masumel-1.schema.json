@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/kako-jun/masumel/main/schema/masumel-1.schema.json",
   "title": "masumel/1",
-  "description": "A panel definition: the whole tree of screens and panels for one app (libra or esuna) in one locale. The specification is docs/spec.ja.md (English translation: docs/spec.md). Rules that this schema cannot express (unique screen ids, existing `to` targets, the tree shape, unique phrase ids per screen, reserved builtin names, known icons and locales) are checked by the app; see section 10 of the specification.",
+  "description": "A panel definition: the whole tree of screens and panels for one app (libra or esuna) in one locale. The specification is docs/spec.ja.md (English translation: docs/spec.md). Rules that this schema cannot express (unique screen ids, existing `to` targets, the tree shape, unique phrase ids per screen, unique board ids per message board panel, reserved builtin names, known icons and locales) are checked by the app; see section 10 of the specification.",
   "type": "object",
   "properties": {
     "format": {
@@ -261,6 +261,57 @@
       ],
       "additionalProperties": false
     },
+    "bbsBoard": {
+      "description": "One board of a message board panel. `id` is the public id of a Nostalgic BBS board (the first label of the host name and the first 8 hex digits of the SHA-256 of the board's URL); `name` is the name the app shows and reads. Board ids are unique within a panel (checked by the app).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*-[0-9a-f]{8}$"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "bbsPanel": {
+      "description": "Opens the message board (BBS). The app builds the screens to read (and later to write); the file holds the entry and the list of boards.",
+      "type": "object",
+      "properties": {
+        "pos": {
+          "$ref": "#/$defs/pos"
+        },
+        "type": {
+          "const": "bbs"
+        },
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "boards": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/bbsBoard"
+          },
+          "description": "The boards, 1 to 6. With two or more, the app first shows a screen to choose the board."
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        }
+      },
+      "required": [
+        "type",
+        "label",
+        "boards"
+      ],
+      "additionalProperties": false
+    },
     "builtinPanel": {
       "description": "Runs a built-in function of the app or opens a screen whose contents the app builds.",
       "type": "object",
@@ -314,6 +365,7 @@
             "screen",
             "keyboard",
             "pattern",
+            "bbs",
             "builtin",
             "empty"
           ]
@@ -381,6 +433,21 @@
           },
           "then": {
             "$ref": "#/$defs/patternPanel"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "bbs"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/bbsPanel"
           }
         },
         {

@@ -32,6 +32,13 @@ export declare const ESUNA_FIXED_POSITIONS: {
     readonly MAIN: readonly [8, 9];
     readonly M: readonly [1, 8, 9];
 };
+/** bbs パネルの板の数の範囲(仕様 6.4)。板の一覧の画面は、esuna の 2〜7 にも libra の 6 マスにも収まる */
+export declare const BBS_BOARDS: {
+    readonly min: 1;
+    readonly max: 6;
+};
+/** 板の id の形(Nostalgic BBS の公開 ID。仕様 6.4)。ホスト名の最初の部分と、sha256 の先頭 8 字 */
+export declare const BBS_BOARD_ID_PATTERN: RegExp;
 /** アプリの builtin の名前 */
 export declare function builtinNames(app: MasumelApp): readonly string[];
 /** アプリの予約名(固定マスの役割) */

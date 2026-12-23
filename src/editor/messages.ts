@@ -66,6 +66,16 @@ export interface EditorMessages {
   builtinField: string
   /** 今の機能が、アプリの選べる一覧に無いときの、その機能の出し方(name は仕様 8.3・9.4 の名前) */
   builtinUnlisted: (name: string) => string
+  /** bbs のパネルの、読む板を選ぶ欄の名前 */
+  boardsField: string
+  /** 読む板を選ぶ欄の説明 */
+  boardsHint: string
+  /** 今の板が、アプリの知っている板に無いときの、その板の出し方 */
+  boardUnlisted: (name: string) => string
+  /** 板が 1 つだけのとき、外せない理由 */
+  boardLastNote: string
+  /** 板が上限まであるとき、ほかの板を入れられない理由 */
+  boardMaxNote: (max: number) => string
   labelField: string
   labelHint: string
   labelMissing: string
@@ -151,6 +161,7 @@ const ja: EditorMessages = {
     screen: '下の画面',
     keyboard: '文字盤',
     pattern: 'パターン作文',
+    bbs: '掲示板',
     builtin: 'アプリの機能',
     empty: '空きマス',
   },
@@ -159,6 +170,7 @@ const ja: EditorMessages = {
     screen: '押すと、新しい画面へ進みます。進んだ先の画面にも、パネルを置けます。',
     keyboard: '押すと、文字盤を開きます。',
     pattern: '押すと、言葉を順に選んで文を作る画面を開きます。',
+    bbs: '押すと、掲示板の新しい投稿を読む画面を開きます。',
     builtin: '押すと、アプリの機能を動かします。',
     empty: '何も置かないマスです。押しても何も起きません。',
   },
@@ -169,6 +181,12 @@ const ja: EditorMessages = {
     '行き先の画面にパネルがあるので、種類を変えられません。種類を変えるには、先に行き先の画面のパネルを消してください。',
   builtinField: '押したときに動く機能',
   builtinUnlisted: (name) => `${name}（選べる一覧に無い機能）`,
+  boardsField: '読む板',
+  boardsHint: '押したときに読める板です。板が 2 つ以上あると、先に板を選ぶ画面が出ます。',
+  boardUnlisted: (name) => `${name}（アプリが知らない板）`,
+  boardLastNote: '板が 1 つだけなので、外せません。',
+  boardMaxNote: (max) =>
+    `板は ${max} つまでです。ほかの板を入れるには、先にどれかを外してください。`,
   labelField: '表示名',
   labelHint: 'パネルに出る短い名前です。',
   labelMissing: '表示名を書いてください。',
@@ -256,6 +274,7 @@ const en: EditorMessages = {
     screen: 'Screen below',
     keyboard: 'Letter board',
     pattern: 'Build a sentence',
+    bbs: 'Message board',
     builtin: 'App feature',
     empty: 'Empty cell',
   },
@@ -264,6 +283,7 @@ const en: EditorMessages = {
     screen: 'Pressing it goes to a new screen. You can put panels on that screen too.',
     keyboard: 'Pressing it opens the letter board.',
     pattern: 'Pressing it opens the screens that build a sentence from words chosen in order.',
+    bbs: 'Pressing it opens a screen to read the newest posts of the message board.',
     builtin: 'Pressing it runs a feature of the app.',
     empty: 'Nothing is placed here. Pressing it does nothing.',
   },
@@ -274,6 +294,13 @@ const en: EditorMessages = {
     'The screen it goes to has panels, so its kind cannot change. To change it, remove the panels of that screen first.',
   builtinField: 'Feature it runs when pressed',
   builtinUnlisted: (name) => `${name} (not in the list of features)`,
+  boardsField: 'Boards to read',
+  boardsHint:
+    'The boards you can read when you press it. With two or more boards, a screen to choose the board comes first.',
+  boardUnlisted: (name) => `${name} (a board the app does not know)`,
+  boardLastNote: 'This is the only board, so it cannot be taken off.',
+  boardMaxNote: (max) =>
+    `A panel can have up to ${max} boards. To add another board, take one off first.`,
   labelField: 'Name',
   labelHint: 'The short name shown on the panel.',
   labelMissing: 'Write a name.',

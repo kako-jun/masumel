@@ -17,7 +17,7 @@ import {
   on,
   type JSX,
 } from 'solid-js'
-import { isRootScreen, layoutOf, panelCapacity, positionsOf } from '../apps.js'
+import { BBS_BOARDS, isRootScreen, layoutOf, panelCapacity, positionsOf } from '../apps.js'
 import type { MasumelCheckResult, MasumelIssue } from '../check.js'
 import {
   addPanel,
@@ -48,6 +48,8 @@ import {
   type StandardAddition,
 } from '../edit.js'
 import type {
+  BbsBoard,
+  BbsPanel,
   MasumelApp,
   MasumelDoc,
   PanelDef,
@@ -56,6 +58,14 @@ import type {
   ScreenDef,
 } from '../types.js'
 import { editorMessages, type EditorMessages } from './messages.js'
+
+/**
+ * 新しい bbs パネルに入れる板。アプリが渡した板の先頭から、上限(BBS_BOARDS.max)までの写し。
+ * アプリが上限より多く渡しても、検査を通らないパネルを作らないため
+ */
+function firstBoards(boards: readonly BbsBoard[]): BbsBoard[] {
+  return boards.slice(0, BBS_BOARDS.max).map((board) => ({ ...board }))
+}
 
 /** 伝える前の段(libra の痛みの強さなど)の選択肢 */
 export interface AskOption {
@@ -102,6 +112,11 @@ export interface PanelEditorProps {
    * まだパネル定義に無い最初の機能になる。今の機能がこの一覧に無いときも、今の機能は選べるように出す
    */
   builtins?: readonly BuiltinOption[]
+  /**
+   * 掲示板のパネル(bbs)で読める板(アプリが知っている板。addableTypes に bbs を入れたときに使う)。新しい掲示板の
+   * パネルは、この板を全部持つ。パネルを開くと、この板と今の板を並べて、読む板を選べる(1 つは残す)
+   */
+  bbsBoards?: readonly BbsBoard[]
   /** 赤フラグ(押すと緊急になる)の切り替えを出すか。libra だけ */
   urgent?: boolean
   /** 画面ごとの、伝える前の段の選択肢(libra の痛い場所の画面の、痛みの強さ) */
@@ -307,6 +322,7 @@ export function PanelEditor(props: PanelEditorProps) {
               const made = makePanel(current, screen.id, type, builtin?.label ?? '', {
                 ...(props.newPanelDefaults?.(screen.id, type) ?? {}),
                 ...(builtin ? { name: builtin.name } : {}),
+                ...(type === 'bbs' ? { boards: firstBoards(props.bbsBoards ?? []) } : {}),
               })
               const at = layout() === 'pos' ? v().at : props.insertIndex?.(screen, made.panel)
               const added = addPanel(current, screen.id, made.panel, at, made.screen)
@@ -339,6 +355,7 @@ export function PanelEditor(props: PanelEditorProps) {
             isLocked={props.isLocked}
             types={props.addableTypes ?? DEFAULT_ADDABLE}
             builtins={props.builtins ?? []}
+            bbsBoards={props.bbsBoards ?? []}
             newBuiltin={newBuiltin}
             urgent={props.urgent ?? false}
             asks={props.asks?.(target().screen.id) ?? []}
@@ -957,6 +974,7 @@ function PanelView(props: {
   isLocked?: LockedPanel
   types: readonly PanelType[]
   builtins: readonly BuiltinOption[]
+  bbsBoards: readonly BbsBoard[]
   newBuiltin: (doc: MasumelDoc) => BuiltinOption | undefined
   urgent: boolean
   asks: readonly AskOption[]
@@ -1001,6 +1019,7 @@ function PanelView(props: {
     const next = changePanelType(props.doc, props.screen.id, props.index, type, {
       ...(props.newPanelDefaults?.(props.screen.id, type) ?? {}),
       ...(builtin ? { name: builtin.name } : {}),
+      ...(type === 'bbs' ? { boards: firstBoards(props.bbsBoards) } : {}),
     })
     if (next) props.onEdit(next)
   }
@@ -1025,6 +1044,38 @@ function PanelView(props: {
     const next = { ...current, name: option.name, ...(relabel ? { label: option.label } : {}) }
     if (relabel && next.icon !== undefined) delete next.icon
     update(next)
+  }
+  const bbs = () => (props.panel.type === 'bbs' ? props.panel : undefined)
+  /**
+   * 読む板を選ぶ欄に並べる板。今の板(パネルの順)の後ろに、アプリが知っていて今は無い板を続ける。
+   * アプリが知らない今の板(取り込んだファイルにあった板など)は、名前に「アプリが知らない板」と書き添える
+   */
+  const boardChoices = (): { board: BbsBoard; label: string; on: boolean }[] => {
+    const current = bbs()?.boards ?? []
+    const known = (id: string) => props.bbsBoards.some((b) => b.id === id)
+    return [
+      ...current.map((board) => ({
+        board,
+        label: known(board.id) ? board.name : props.m.boardUnlisted(board.name),
+        on: true,
+      })),
+      ...props.bbsBoards
+        .filter((board) => !current.some((b) => b.id === board.id))
+        .map((board) => ({ board, label: board.name, on: false })),
+    ]
+  }
+  /** 板が上限(BBS_BOARDS.max)まであるか。あれば、ほかの板は入れられない */
+  const boardsFull = () => (bbs()?.boards.length ?? 0) >= BBS_BOARDS.max
+  /** 板を入れる・外す。入れる板はいちばん後ろに足す。最後の 1 つは外さず、上限を超えては入れない */
+  const toggleBoard = (board: BbsBoard, on: boolean) => {
+    const current = bbs()
+    if (!current) return
+    if (on && current.boards.length >= BBS_BOARDS.max) return
+    const boards = on
+      ? [...current.boards, { ...board }]
+      : current.boards.filter((b) => b.id !== board.id)
+    if (boards.length === 0) return
+    update({ ...current, boards } satisfies BbsPanel)
   }
   let rootEl: HTMLDivElement | undefined
   /**
@@ -1119,6 +1170,35 @@ function PanelView(props: {
                 </label>
               )}
             </For>
+          </fieldset>
+        </Show>
+
+        <Show when={bbs()}>
+          <fieldset class="mm-field mm-boards" aria-describedby={`${fieldId}-boards-hint`}>
+            <legend class="mm-field-name">{props.m.boardsField}</legend>
+            <span class="mm-hint" id={`${fieldId}-boards-hint`}>
+              {props.m.boardsHint}
+            </span>
+            <For each={boardChoices()}>
+              {(choice) => (
+                <label class="mm-choice">
+                  <input
+                    type="checkbox"
+                    value={choice.board.id}
+                    checked={choice.on}
+                    disabled={choice.on ? (bbs()?.boards.length ?? 0) <= 1 : boardsFull()}
+                    onChange={(e) => toggleBoard(choice.board, e.currentTarget.checked)}
+                  />
+                  <span>{choice.label}</span>
+                </label>
+              )}
+            </For>
+            <Show when={(bbs()?.boards.length ?? 0) <= 1}>
+              <p class="mm-note">{props.m.boardLastNote}</p>
+            </Show>
+            <Show when={boardsFull() && boardChoices().some((choice) => !choice.on)}>
+              <p class="mm-note">{props.m.boardMaxNote(BBS_BOARDS.max)}</p>
+            </Show>
           </fieldset>
         </Show>
 

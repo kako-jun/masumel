@@ -630,6 +630,8 @@ describe('言葉', () => {
       m.unreachableNote(2),
       m.removeUnreachableWarning(2),
       m.removeLockedScreen,
+      m.boardLastNote,
+      m.boardMaxNote(6),
       ...Object.values(m.typeHelp),
     ]
     for (const s of sentences) expect(s.endsWith('。'), s).toBe(true)
@@ -666,5 +668,143 @@ describe('言葉', () => {
       Object.keys(editorMessages('ja')).sort(),
     )
     expect(editorMessages('fr')).toBe(editorMessages('ja'))
+  })
+})
+
+describe('PanelEditor: 掲示板(bbs)の板を選ぶ', () => {
+  const zatsudan = { id: 'github-9731ab06', name: '雑談' }
+  const other = { id: 'github-0123abcd', name: '趣味' }
+
+  it('新しい掲示板のパネルは、アプリが渡した板を全部持つ', () => {
+    const { editor, saved, openScreen } = mount('esuna', esunaDoc(), {
+      addableTypes: ['phrase', 'screen', 'bbs'],
+      bbsBoards: [zatsudan],
+    })
+    openScreen('メインメニュー')
+    const free = Array.from(editor.querySelectorAll('.mm-panel-row')).find((row) =>
+      row.textContent?.startsWith('3 番'),
+    ) as HTMLElement
+    fireEvent.click(free.querySelector('button') as HTMLElement)
+    fireEvent.click(editor.querySelector('.mm-type-button[data-type="bbs"]') as HTMLElement)
+    fireEvent.input(editor.querySelector('.mm-label') as HTMLElement, {
+      target: { value: '掲示板' },
+    })
+    const boxes = Array.from(editor.querySelectorAll('.mm-boards input')) as HTMLInputElement[]
+    expect(boxes.map((b) => [b.value, b.checked, b.disabled])).toEqual([
+      ['github-9731ab06', true, true],
+    ])
+    expect(editor.textContent).toContain('板が 1 つだけなので、外せません。')
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[0].panels).toContainEqual({
+      pos: 3,
+      type: 'bbs',
+      label: '掲示板',
+      boards: [zatsudan],
+    })
+  })
+
+  it('板を入れる・外す。入れた板は後ろに足し、最後の 1 つは外せない。アプリが知らない板は書き添える', () => {
+    const doc = esunaDoc()
+    doc.screens[0].panels[1] = {
+      pos: 2,
+      type: 'bbs',
+      label: '掲示板',
+      boards: [{ id: 'old-0000ffff', name: '昔の板' }],
+    }
+    const { editor, saved, openScreen, openPanel } = mount('esuna', doc, {
+      bbsBoards: [zatsudan, other],
+    })
+    openScreen('メインメニュー')
+    openPanel('掲示板')
+    const labels = () =>
+      Array.from(editor.querySelectorAll('.mm-boards .mm-choice span')).map((s) => s.textContent)
+    const boxes = () =>
+      Array.from(editor.querySelectorAll('.mm-boards input')) as HTMLInputElement[]
+    expect(labels()).toEqual(['昔の板（アプリが知らない板）', '雑談', '趣味'])
+    fireEvent.click(boxes()[2])
+    expect(boxes().map((b) => [b.value, b.checked])).toEqual([
+      ['old-0000ffff', true],
+      ['github-0123abcd', true],
+      ['github-9731ab06', false],
+    ])
+    fireEvent.click(boxes()[0])
+    expect(boxes()[0].disabled).toBe(true)
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[0].panels[1]).toEqual({
+      pos: 2,
+      type: 'bbs',
+      label: '掲示板',
+      boards: [other],
+    })
+  })
+
+  /** 板を n 枚(公開 ID の形を満たす) */
+  const manyBoards = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `github-0000000${i}`,
+      name: `板${i + 1}`,
+    }))
+
+  it('アプリが上限(6)より多く板を渡しても、新しい掲示板のパネルは先頭の 6 つだけ持つ', () => {
+    const { editor, saved, openScreen } = mount('esuna', esunaDoc(), {
+      addableTypes: ['phrase', 'screen', 'bbs'],
+      bbsBoards: manyBoards(8),
+    })
+    openScreen('メインメニュー')
+    const free = Array.from(editor.querySelectorAll('.mm-panel-row')).find((row) =>
+      row.textContent?.startsWith('3 番'),
+    ) as HTMLElement
+    fireEvent.click(free.querySelector('button') as HTMLElement)
+    fireEvent.click(editor.querySelector('.mm-type-button[data-type="bbs"]') as HTMLElement)
+    fireEvent.input(editor.querySelector('.mm-label') as HTMLElement, {
+      target: { value: '掲示板' },
+    })
+    const boxes = Array.from(editor.querySelectorAll('.mm-boards input')) as HTMLInputElement[]
+    expect(boxes.map((b) => [b.checked, b.disabled])).toEqual([
+      ...Array.from({ length: 6 }, () => [true, false]),
+      [false, true],
+      [false, true],
+    ])
+    expect(editor.textContent).toContain(
+      '板は 6 つまでです。ほかの板を入れるには、先にどれかを外してください。',
+    )
+    fireEvent.click(boxes[6])
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[0].panels).toContainEqual({
+      pos: 3,
+      type: 'bbs',
+      label: '掲示板',
+      boards: manyBoards(6),
+    })
+  })
+
+  it('板が 6 つあると、ほかの板は入れられない。1 つ外すと入れられる', () => {
+    const doc = esunaDoc()
+    doc.screens[0].panels[1] = {
+      pos: 2,
+      type: 'bbs',
+      label: '掲示板',
+      boards: manyBoards(6),
+    }
+    const { editor, saved, openScreen, openPanel } = mount('esuna', doc, {
+      bbsBoards: manyBoards(7),
+    })
+    openScreen('メインメニュー')
+    openPanel('掲示板')
+    const boxes = () =>
+      Array.from(editor.querySelectorAll('.mm-boards input')) as HTMLInputElement[]
+    expect(boxes()[6].disabled).toBe(true)
+    fireEvent.click(boxes()[0])
+    expect(boxes().map((b) => b.disabled)).toEqual(Array.from({ length: 7 }, () => false))
+    expect(editor.textContent).not.toContain('板は 6 つまでです。')
+    const seventh = boxes().find((b) => b.value === 'github-00000006') as HTMLInputElement
+    fireEvent.click(seventh)
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[0].panels[1]).toEqual({
+      pos: 2,
+      type: 'bbs',
+      label: '掲示板',
+      boards: [...manyBoards(7).slice(1)],
+    })
   })
 })

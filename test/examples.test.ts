@@ -43,8 +43,10 @@ describe('examples/invalid/ の壊した例', () => {
     'esuna-screen-id-builtin-name.yaml': 'appScreenId',
     'esuna-screen-to-builtin-name.yaml': 'appScreenTarget',
     'esuna-pattern.yaml': 'appPanelType',
+    'libra-bbs-no-boards.yaml': 'boardsCount',
     // Schema が見ない規則だけを破る(Schema は受け入れる。scripts/check-invalid-examples.py の APP_ONLY)
     'esuna-caregiver-missing.yaml': 'caregiverMissing',
+    'esuna-bbs-duplicate-board.yaml': 'duplicateBoard',
   }
   const files = readdirSync(join(dir, 'invalid')).filter((f) => f.endsWith('.yaml'))
   it('README の表の例が全部ある', () => expect(files.sort()).toEqual(Object.keys(expected).sort()))
@@ -61,5 +63,17 @@ describe('examples/invalid/ の壊した例', () => {
     const result = checkMasumel(data, options(data.app))
     expect(result.errors.map((e) => e.code)).toEqual(['caregiverMissing'])
     expect(result.warnings).toEqual([])
+  })
+  it('bbs の壊した例と Schema が見ない規則の例は、エラーがその規則の 1 つだけで、警告も無い', () => {
+    for (const [file, code] of [
+      ['esuna-caregiver-missing.yaml', 'caregiverMissing'],
+      ['esuna-bbs-duplicate-board.yaml', 'duplicateBoard'],
+      ['libra-bbs-no-boards.yaml', 'boardsCount'],
+    ]) {
+      const data = read(`invalid/${file}`)
+      const result = checkMasumel(data, options(data.app))
+      expect(result.errors.map((e) => e.code)).toEqual([code])
+      expect(result.warnings).toEqual([])
+    }
   })
 })

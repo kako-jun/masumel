@@ -14,7 +14,13 @@ export type MasumelIssueCode = 'notObject' | 'format' | 'app' | 'appMismatch' | 
 /** esuna: マスの番号(pos)が、その画面で置ける番号でない。detail.value・detail.min・detail.max */
  | 'posValue'
 /** esuna: 同じ画面で同じマスの番号を 2 回使っている。detail.pos */
- | 'duplicatePos' | 'iconPattern' | 'askValue' | 'builtinName' | 'tooManyPanels' | 'tooManyCells' | 'noRoot'
+ | 'duplicatePos' | 'iconPattern'
+/** bbs: 板の数が 1〜6 でない。detail.count・detail.min・detail.max */
+ | 'boardsCount'
+/** bbs: 板の id が Nostalgic BBS の公開 ID の形でない。detail.board(何番目の板。1 から)・detail.value */
+ | 'boardId'
+/** bbs: 同じパネルに同じ id の板が 2 つある。detail.board・detail.id */
+ | 'duplicateBoard' | 'askValue' | 'builtinName' | 'tooManyPanels' | 'tooManyCells' | 'noRoot'
 /**
  * esuna だけ: ルート画面(種別 MAIN)が、違う id で 2 つ以上ある。libra のルートは id が home の画面なので、
  * home が 2 つあっても duplicateScreen だけを返し、これは返さない
@@ -48,7 +54,10 @@ export interface MasumelIssue {
     panel?: number;
     /** esuna: パネルのマスの番号(読めたときだけ。esuna の「何番のマス」) */
     pos?: number;
-    /** 理由に使う値(キーの名前・書いてあった値・上限など) */
+    /**
+     * 理由に使う値(キーの名前・書いてあった値・上限など)。bbs パネルの板のことなら、detail.board に
+     * 何番目の板か(boards の先頭を 1 とした番号)を入れる(missingKey・unknownKey・notText・notObjectValue も)
+     */
     detail?: Record<string, string | number>;
 }
 export interface MasumelCheckOptions {

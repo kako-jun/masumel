@@ -1,0 +1,57 @@
+# Invalid on purpose. The schema must reject this file, and only for this rule:
+#   a bbs panel has 1 to 6 boards (spec 6.4).
+# How it is broken: the bbs panel on the screen homeOther has boards: [] instead of
+#   boards: [{ id: github-9731ab06, name: 雑談 }]. Nothing else is changed from examples/libra-minimal.yaml,
+#   so no other rule is broken, in the schema or in the app.
+# わざと決まりに合わなくした例。Schema はこのファイルを、次の規則だけで拒まなければなりません。
+#   bbs のパネルの板は 1〜6 つ（仕様 6.4）。
+# 壊し方: 画面 homeOther の bbs のパネルの boards: [{ id: github-9731ab06, name: 雑談 }] を boards: [] に変えた。
+#   examples/libra-minimal.yaml からほかは変えていないので、ほかの規則は Schema でもアプリでも破れません。
+format: masumel/1
+app: libra
+base: libra-standard/1
+locale: ja
+meta:
+  title: 例
+screens:
+  - id: home
+    title: ホーム
+    panels:
+      - { type: screen, to: reply, label: 返事, icon: reply }
+      - { type: screen, to: discomfort, label: 不快, icon: discomfort }
+      - { type: screen, to: requests, label: 要望, icon: requests }
+      - { type: screen, to: homeOther, label: その他, icon: more }
+  - id: reply
+    title: 返事
+    panels:
+      - { type: phrase, id: continue, label: 続けて, text: 続けてください。 }
+      - { type: phrase, id: stop, label: やめて, text: やめてください。 }
+      - { type: phrase, id: change, label: 変えて, text: 変えてください。 }
+      - { type: phrase, id: wait, label: 待って, text: 待ってください。, icon: wait }
+      - { type: phrase, id: dont-know, label: わからない, text: わかりません。 }
+  - id: discomfort
+    title: 不快
+    panels:
+      - { type: screen, to: painLocation, label: 痛い, icon: pain }
+      - { type: phrase, id: suffering, label: 苦しい, text: 苦しいです。, urgent: true }
+      - { type: phrase, id: cant-breathe, label: 息ができない, text: 息ができません。, urgent: true }
+      - { type: phrase, id: reposition, label: 体の向きを変えたい, text: 体の向きを変えたいです。, icon: turn }
+  - id: painLocation
+    title: 痛い場所
+    panels:
+      - { type: phrase, id: head, label: 頭, text: 頭が痛いです。, ask: painIntensity, icon: part-head-part }
+      - { type: phrase, id: chest, label: 胸, text: 胸が痛いです。, ask: painIntensity, urgent: true, icon: part-chest }
+      - { type: phrase, id: back, label: 背中, text: 背中が痛いです。, ask: painIntensity, icon: part-back-part }
+      - { type: phrase, id: knee, label: ひざ, text: ひざが痛いです。, ask: painIntensity, icon: part-knee }
+  - id: requests
+    title: 要望
+    panels:
+      - { type: phrase, id: come-here, label: 来てほしい, text: 来てほしいです。, urgent: true }
+      - { type: phrase, id: toilet, label: トイレ, text: トイレに行きたいです。, icon: toilet }
+      - { type: phrase, id: sleep, label: 眠りたい, text: 眠りたいです。, icon: sleep }
+      - { type: empty }
+  - id: homeOther
+    title: その他
+    panels:
+      - { type: keyboard, label: 文字盤, icon: letters }
+      - { type: bbs, label: 掲示板, boards: [] }

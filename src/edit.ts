@@ -8,7 +8,7 @@ import {
   positionsOf,
   rootScreenId,
 } from './apps.js'
-import type { MasumelApp, MasumelDoc, PanelDef, PanelType, ScreenDef } from './types.js'
+import type { BbsBoard, MasumelApp, MasumelDoc, PanelDef, PanelType, ScreenDef } from './types.js'
 
 /** パネルが消せない・変えられない・動かせないか(アプリが決める。例: libra の返事の 続けて・やめて・変えて) */
 export type LockedPanel = (screenId: string, panel: PanelDef) => boolean
@@ -345,6 +345,15 @@ export function makePanel(
     case 'keyboard':
     case 'pattern':
       return { panel: { type, label } }
+    case 'bbs':
+      // 板の一覧はアプリが渡す(アプリが知っている板。仕様 11.1)。渡さなければ空(検査で止まる)
+      return {
+        panel: {
+          type,
+          label,
+          boards: clone((extra as { boards?: BbsBoard[] }).boards ?? []),
+        },
+      }
     case 'builtin':
       return { panel: { type, name: String((extra as { name?: string }).name ?? ''), label } }
     case 'empty':
@@ -448,7 +457,7 @@ export function resetScreen(doc: MasumelDoc, standard: MasumelDoc, screenId: str
 
 /**
  * 標準ツリーのパネルとパネル定義のパネルを、同じパネルとみなす鍵(仕様 §12.2 の「標準に増えたパネル」)。
- * 定型文は画面の id と定型文の id、下の画面へ進むパネルは行き先、文字盤とパターン作文は画面の id と種類、
+ * 定型文は画面の id と定型文の id、下の画面へ進むパネルは行き先、文字盤・パターン作文・掲示板は画面の id と種類、
  * builtin は名前。空きマスは鍵を持たない(null)
  */
 export function panelKey(screenId: string, panel: PanelDef): string | null {
@@ -459,6 +468,7 @@ export function panelKey(screenId: string, panel: PanelDef): string | null {
       return `screen:${panel.to}`
     case 'keyboard':
     case 'pattern':
+    case 'bbs':
       return `${panel.type}:${screenId}`
     case 'builtin':
       return `builtin:${panel.name}`

@@ -109,7 +109,7 @@ export declare function changePanelType(doc: MasumelDoc, screenId: string, index
 export declare function resetScreen(doc: MasumelDoc, standard: MasumelDoc, screenId: string): MasumelDoc;
 /**
  * 標準ツリーのパネルとパネル定義のパネルを、同じパネルとみなす鍵(仕様 §12.2 の「標準に増えたパネル」)。
- * 定型文は画面の id と定型文の id、下の画面へ進むパネルは行き先、文字盤とパターン作文は画面の id と種類、
+ * 定型文は画面の id と定型文の id、下の画面へ進むパネルは行き先、文字盤・パターン作文・掲示板は画面の id と種類、
  * builtin は名前。空きマスは鍵を持たない(null)
  */
 export declare function panelKey(screenId: string, panel: PanelDef): string | null;
