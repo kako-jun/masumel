@@ -195,9 +195,11 @@ A panel with the same role as a fixed cell is not used even if it is written in 
 
 Items that appear or disappear depending on settings or state are inserted by the app. They are not written in the file.
 
+The app inserts only what is shown inside a cell (current values and wording that changes with state) and cells inside screens whose contents the app builds. It does not insert cells that appear or disappear with settings into the screens of a panel definition. If it did, the number of cells would change with settings, and so would the 8-cell limit and the positions of panels.
+
 | App | Inserted items |
 |---|---|
-| libra | The entry to Morse input in Home's "More" screen (`homeOther`). It appears after `panels` only when the caregiver turns Morse input on |
+| libra | Nothing is inserted into the screens of a panel definition. The entry to Morse input appears, only when the caregiver turns Morse input on, at the end of the letter board's row screen (`letters` in 8.3), whose contents the app builds |
 | esuna | Current values (the current speech-rate multiplier, the current volume, the "current" mark on the selected rate, and so on) and wording that changes with state (cell 8's "Pause" and "Resume", and so on) |
 
 Write a label that does not depend on state in a panel's `label` (e.g. esuna's volume panel is `音量` / "Volume"; the app adds the current value).
@@ -209,7 +211,7 @@ Write a label that does not depend on state in a panel's `label` (e.g. esuna's v
 - The root screen is the screen with id `home`. The file must contain it.
 - Do not write `kind` on screens. Do not write `pos` on panels.
 - The order of `panels` decides the positions. Panels are placed after the fixed cells in that order, and the scanning frame also moves in that order.
-- A screen has **at most 8 cells**, including fixed cells. The file can have at most 4 panels on Home and at most 6 panels on any other screen (`empty` also counts as one cell). Items the app inserts (7.2) also count toward the 8 cells.
+- A screen has **at most 8 cells**, including fixed cells. The file can have at most 4 panels on Home and at most 6 panels on any other screen (`empty` also counts as one cell). libra inserts no items into the screens of a panel definition (7.2), so the 8 cells are counted from the fixed cells and the file's panels only.
 
 ### 8.2 Phrases
 
@@ -219,6 +221,7 @@ Write a label that does not depend on state in a panel's `label` (e.g. esuna's v
   - A phrase with both `ask: painIntensity` and `urgent: true` is treated as part of the emergency whatever intensity is chosen.
   - Even without `urgent`, choosing "very" as the intensity is treated as part of the emergency (an app rule).
 - The entry to the letter board is written as `keyboard`. In the standard tree, Home's "More" screen (`homeOther`) contains `{ type: keyboard, label: 文字盤, icon: letters }`.
+- A sentence made on the letter board can be added, by the user's own action, as a phrase to a screen of the panel definition (registering a phrase). The added phrase is saved as a `phrase` like any other, without `urgent`. The standard tree's "My words" screen (`myPhrases`, inside Home's "More" screen) is where registered phrases go; it starts with no panels.
 
 ### 8.3 builtin names
 
@@ -234,6 +237,8 @@ The values allowed for `name` of a libra `builtin` are the names of the followin
 | `morse` | Morse input |
 
 The names in this table are used neither as screen ids in the file's `screens` nor in a `screen` panel's `to`. Screens whose contents the app builds are entered through `builtin` (libra's letter board through `keyboard`; 8.2). The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
+
+libra also has app-internal screens that cannot be entered from a file (the screen for the finished sentence that follows the letter board's "Done", and the screen for choosing where to register it as a phrase). Their ids start with `@` (`@sentence`, `@sentenceRegister`). `@` is not a character allowed in a screen id ([5](#5-screens)), so they never clash with a file's screen ids or `to`. They are not `builtin` names either, so a file cannot have an entry to them.
 
 ### 8.4 Example
 
@@ -432,7 +437,6 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | The app knows the standard tree in `base` | Warning ("panels added to the standard" cannot be offered) | No |
 | libra: no `kind` on screens and no `pos` on panels | Error | Yes |
 | libra: at most 4 panels on Home and at most 6 on other screens | Error | Yes |
-| libra: at most 8 cells per screen including items the app inserts (see also §14) | Error | No |
 | libra: only caregivers can add or remove `urgent` | App rule (not a file check) | No |
 | esuna: `kind` (`MAIN` or `M`) on screens and `pos` on panels | Error | Yes |
 | esuna: `pos` is 1 to 7 on `MAIN` and 2 to 7 on `M` | Error | Yes |
@@ -458,7 +462,7 @@ Names of screens whose contents the app builds cannot be used as screen ids or i
 
 ### 12.2 Standard tree version (`base`)
 
-- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/1` and `esuna-standard/1`). When the contents of a standard tree change, its version goes up.
+- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/2` and `esuna-standard/1`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen). When the contents of a standard tree change, its version goes up.
 - A user file's `base` is the name and version of the standard tree at the time the user file was made.
 - When the app's standard tree is newer than a file's `base`, the app shows "panels added to the standard" in the caregiver menu, and lets the caregiver add the chosen panels to the file. The app never rewrites a user file on its own.
 
@@ -473,7 +477,6 @@ The following panel kinds will be added in a later version once their contents a
 
 - **Phrases that cannot be removed.** In libra's reply screen, "Continue", "Stop" and "Change" are fixed phrases that caregivers cannot edit. They are not fixed cells, so the file writes them as `phrase`. Whether such "phrases that cannot be removed" are marked in the file, and how the editor treats them (cannot be removed, cannot be changed, cannot be moved — how far), will be decided when the editor is built.
 - **How to identify "panels added to the standard".** The key for treating a panel in a newer standard tree and a panel in a user file as the same panel (screen id and `id` for `phrase`, `to` for `screen`, `name` for `builtin`, and so on) will be decided when the editor is built.
-- **Overlap between libra builtins and other entries.** Among the names in 8.3, `urgentDetail` overlaps with the fixed cell "Emergency", `letters` with `keyboard`, `painIntensity` with `ask`, and `morse` with the Morse entry the app inserts. How these are handled when placed as `builtin` panels will be decided when the editor is built.
-- **Items inserted by settings and the 8-cell limit (libra).** A file with 6 panels on Home's "More" screen fits in 8 cells while Morse input is off, but needs 9 cells while it is on. What happens when settings change after loading has to be decided.
+- **Overlap between libra builtins and other entries.** Among the names in 8.3, `urgentDetail` overlaps with the fixed cell "Emergency", `letters` with `keyboard`, `painIntensity` with `ask`, and `morse` with the Morse entry inside the letter board. How these are handled when placed as `builtin` panels will be decided when the editor is built.
 - **Entry to the caregiver menu (esuna).** In esuna the entry to the caregiver menu is inside the screen tree (`builtin` `caregiver-menu`). Loading a file without the entry would lock caregivers out of the editor. Whether the checks must require the entry has to be decided.
 - **Length limits.** Limits on the length of `label`, `text` and `title` are not decided yet.
