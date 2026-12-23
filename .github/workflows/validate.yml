@@ -22,5 +22,5 @@ jobs:
         run: pipx run check-jsonschema --schemafile schema/masumel-1.schema.json examples/*.yaml
       - name: Check that each invalid example is rejected for the one rule it shows
         run: |
-          pip install jsonschema PyYAML
+          pip install jsonschema==4.25.1 PyYAML==6.0.3
           python scripts/check-invalid-examples.py

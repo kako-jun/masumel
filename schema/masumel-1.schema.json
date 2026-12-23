@@ -649,7 +649,7 @@
               }
             }
           ],
-          "description": "esuna: not a builtin name. Screens whose contents the app builds are not written as screens."
+          "description": "esuna: not a builtin name. It could not be told apart from the builtin of that name."
         },
         "title": {
           "$ref": "#/$defs/text"

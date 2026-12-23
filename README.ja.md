@@ -24,7 +24,7 @@
 | [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例（下の表） |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | `examples/invalid/` のファイルが、それぞれ決められた 1 つの規則だけで拒否されることを確かめるスクリプト |
 
-`examples/invalid/` のファイルは、どれも JSON Schema の規則を 1 つだけ破ります。どの規則を破るかは次のとおりです（仕様 10.4 の表の行の名前で書きます）。
+`examples/invalid/` のファイルは、どれも JSON Schema の規則を 1 つだけ破ります。どの規則を破るかは次のとおりです（仕様 10.4 の表の行を、アプリごとに言い換えて書きます）。
 
 | ファイル | 破る規則 | 壊した場所 |
 |---|---|---|

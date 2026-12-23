@@ -24,7 +24,7 @@ Right now, esuna and libra write their standard trees in code. Drawing the menu 
 | [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject (see the table below) |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected for the one rule it is meant to show |
 
-Each file in `examples/invalid/` breaks exactly one rule of the JSON Schema. The rules are named as in the table in section 10.4 of the specification.
+Each file in `examples/invalid/` breaks exactly one rule of the JSON Schema. The rules below restate rows of the table in section 10.4 of the specification for each app.
 
 | File | Rule it breaks | What was changed |
 |---|---|---|
