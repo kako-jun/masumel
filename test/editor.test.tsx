@@ -206,6 +206,23 @@ describe('PanelEditor: libra', () => {
     expect(editor.querySelector('.mm-issues-error')?.textContent).toContain('requests:1:notText。')
   })
 
+  it('パネルを開くと、開いたパネルのエラーと警告を分けて出す', () => {
+    const { editor, openScreen, openPanel } = mount('libra', libraDoc(), {
+      check: (d) =>
+        checkMasumel(d, {
+          app: 'libra',
+          locales: ['ja'],
+          standardBases: ['libra-standard/2'],
+          isKnownIcon: () => false,
+        }),
+    })
+    openScreen('返事')
+    openPanel('待って')
+    const panel = editor.querySelector('.mm-panel') as HTMLElement
+    expect(panel.querySelector('.mm-issues-warn')?.textContent).toContain('reply:2:iconUnknown。')
+    expect(panel.querySelector('.mm-issues-error')).toBeNull()
+  })
+
   it('パネルを足す: 種類を選ぶと新しいパネルの編集へ進む。insertIndex の位置に入る', () => {
     const { editor, openScreen, rows } = mount('libra', libraDoc(), {
       insertIndex: () => 0,

@@ -72,9 +72,9 @@ export function PanelEditor(props) {
             return screenId;
         return item.path.length === 0 ? item.screen.title : item.path.join(' › ');
     };
+    /** 画面(panel を省く)か、画面のパネル 1 つで見つけたこと。エラーと警告を分けて返す */
     const issuesAt = (screenId, panel) => {
-        const all = [...result().errors, ...result().warnings];
-        return all.filter((issue) => {
+        const at = (issue) => {
             if (issue.screen?.id !== screenId)
                 return false;
             if (!panel)
@@ -82,7 +82,8 @@ export function PanelEditor(props) {
             if (layout() === 'pos' && panel.pos !== undefined && issue.pos !== undefined)
                 return issue.pos === panel.pos;
             return issue.panel === panel.index + 1;
-        });
+        };
+        return { errors: result().errors.filter(at), warnings: result().warnings.filter(at) };
     };
     return (<section class="mm-editor" aria-label={m().editor}>
       <p class="mm-lead">{m().lead}</p>
@@ -310,7 +311,8 @@ function ScreenView(props) {
         <input type="text" class="mm-input mm-screen-title" value={props.screen.title} maxLength={props.limits?.title ?? props.limits?.label} onInput={(e) => props.onEdit(setScreenTitle(props.doc, props.screen.id, e.currentTarget.value))}/>
       </label>
       <Show when={props.note}>{(note) => <p class="mm-note">{note()}</p>}</Show>
-      <IssueList kind="error" issues={props.issues} describe={props.describe}/>
+      <IssueList kind="error" issues={props.issues.errors} describe={props.describe}/>
+      <IssueList kind="warn" issues={props.issues.warnings} describe={props.describe}/>
 
       <ol class="mm-panel-list">
         <For each={rows()}>
@@ -556,7 +558,8 @@ function PanelView(props) {
             {note}
           </p>)}
       </For>
-      <IssueList kind="error" issues={props.issues} describe={props.describe}/>
+      <IssueList kind="error" issues={props.issues.errors} describe={props.describe}/>
+      <IssueList kind="warn" issues={props.issues.warnings} describe={props.describe}/>
 
       <Show when={props.panel.type === 'screen' && props.panel}>
         {(p) => (<div class="mm-actions">

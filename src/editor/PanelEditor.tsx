@@ -170,15 +170,16 @@ export function PanelEditor(props: PanelEditorProps) {
     return item.path.length === 0 ? item.screen.title : item.path.join(' › ')
   }
 
+  /** 画面(panel を省く)か、画面のパネル 1 つで見つけたこと。エラーと警告を分けて返す */
   const issuesAt = (screenId: string, panel?: { index: number; pos?: number }) => {
-    const all = [...result().errors, ...result().warnings]
-    return all.filter((issue) => {
+    const at = (issue: MasumelIssue) => {
       if (issue.screen?.id !== screenId) return false
       if (!panel) return issue.panel === undefined
       if (layout() === 'pos' && panel.pos !== undefined && issue.pos !== undefined)
         return issue.pos === panel.pos
       return issue.panel === panel.index + 1
-    })
+    }
+    return { errors: result().errors.filter(at), warnings: result().warnings.filter(at) }
   }
 
   return (
@@ -594,7 +595,7 @@ function ScreenView(props: {
   locked: (screenId: string, panel: PanelDef) => boolean
   limits?: { label?: number; text?: number; title?: number }
   note?: string
-  issues: MasumelIssue[]
+  issues: { errors: MasumelIssue[]; warnings: MasumelIssue[] }
   describe: (issue: MasumelIssue) => string
   headingRef: (el: HTMLHeadingElement) => void
   onBack: () => void
@@ -633,7 +634,8 @@ function ScreenView(props: {
         />
       </label>
       <Show when={props.note}>{(note) => <p class="mm-note">{note()}</p>}</Show>
-      <IssueList kind="error" issues={props.issues} describe={props.describe} />
+      <IssueList kind="error" issues={props.issues.errors} describe={props.describe} />
+      <IssueList kind="warn" issues={props.issues.warnings} describe={props.describe} />
 
       <ol class="mm-panel-list">
         <For each={rows()}>
@@ -858,7 +860,7 @@ function PanelView(props: {
   asks: readonly AskOption[]
   limits?: { label?: number; text?: number; title?: number }
   notes: string[]
-  issues: MasumelIssue[]
+  issues: { errors: MasumelIssue[]; warnings: MasumelIssue[] }
   describe: (issue: MasumelIssue) => string
   newPanelDefaults?: (screenId: string, type: PanelType) => Partial<PanelDef>
   headingRef: (el: HTMLHeadingElement) => void
@@ -1043,7 +1045,8 @@ function PanelView(props: {
           </p>
         )}
       </For>
-      <IssueList kind="error" issues={props.issues} describe={props.describe} />
+      <IssueList kind="error" issues={props.issues.errors} describe={props.describe} />
+      <IssueList kind="warn" issues={props.issues.warnings} describe={props.describe} />
 
       <Show when={props.panel.type === 'screen' && props.panel}>
         {(p) => (
