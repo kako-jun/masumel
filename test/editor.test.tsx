@@ -583,6 +583,11 @@ describe('PanelEditor: builtin の機能を選ぶ', () => {
       ['caregiver-menu', true],
       ['timer', false],
     ])
+    // 一覧に無い機能は、名前に「一覧に無い機能」と書き添えて出す
+    const labels = Array.from(editor.querySelectorAll('.mm-builtins .mm-choice span')).map(
+      (span) => span.textContent,
+    )
+    expect(labels).toEqual(['caregiver-menu（選べる一覧に無い機能）', 'タイマー'])
   })
 
   it('builtins を渡さないアプリでは、機能の欄を出さない', () => {

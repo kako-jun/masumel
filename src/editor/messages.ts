@@ -64,6 +64,8 @@ export interface EditorMessages {
   typeLockedScreen: string
   /** builtin のパネルの、機能を選ぶ欄の名前 */
   builtinField: string
+  /** 今の機能が、アプリの選べる一覧に無いときの、その機能の出し方(name は仕様 8.3・9.4 の名前) */
+  builtinUnlisted: (name: string) => string
   labelField: string
   labelHint: string
   labelMissing: string
@@ -166,6 +168,7 @@ const ja: EditorMessages = {
   typeLockedScreen:
     '行き先の画面にパネルがあるので、種類を変えられません。種類を変えるには、先に行き先の画面のパネルを消してください。',
   builtinField: '押したときに動く機能',
+  builtinUnlisted: (name) => `${name}（選べる一覧に無い機能）`,
   labelField: '表示名',
   labelHint: 'パネルに出る短い名前です。',
   labelMissing: '表示名を書いてください。',
@@ -270,6 +273,7 @@ const en: EditorMessages = {
   typeLockedScreen:
     'The screen it goes to has panels, so its kind cannot change. To change it, remove the panels of that screen first.',
   builtinField: 'Feature it runs when pressed',
+  builtinUnlisted: (name) => `${name} (not in the list of features)`,
   labelField: 'Name',
   labelHint: 'The short name shown on the panel.',
   labelMissing: 'Write a name.',

@@ -21,13 +21,13 @@ libra draws its menu screens (the tree of screens) from a panel definition in th
 | [docs/spec.md](./docs/spec.md) | Specification (English translation) |
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema (draft 2020-12) |
 | [examples/](./examples/) | Small valid example files for libra and esuna |
-| [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject (see the table below) |
-| [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected for the one rule it is meant to show |
+| [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject, and one that only the app's checks reject (see the tables below) |
+| [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected by the JSON Schema for the one rule it is meant to show (or, for a rule the JSON Schema does not check, that the JSON Schema accepts it) |
 | [src/](./src/) | The checks (section 10 of the specification), the YAML writer and the editing functions (TypeScript), and the editor parts (`src/editor/`, Solid) |
 | [dist/](./dist/) | JavaScript and type declarations built from `src/` (`npm run build`). Apps do not build when they install this as a git dependency, so it is committed |
 | [test/](./test/) | Tests of `src/` (vitest) |
 
-Each file in `examples/invalid/` breaks exactly one rule of the JSON Schema. The rules below restate rows of the table in section 10.4 of the specification for each app.
+Each file in `examples/invalid/` listed in the table below breaks exactly one rule of the JSON Schema. The rules below restate rows of the table in section 10.4 of the specification for each app.
 
 | File | Rule it breaks | What was changed |
 |---|---|---|
@@ -39,12 +39,18 @@ Each file in `examples/invalid/` breaks exactly one rule of the JSON Schema. The
 
 When an app reads the `to` examples, it also reports the error "the screen named by `to` is in the same file". A `to` with a `builtin` name either names a screen that is not in the file, or names a screen whose id breaks the rule on ids. The JSON Schema does not check that rule, so in the JSON Schema only one rule is broken. The comment at the top of each file has the details.
 
+One more file in `examples/invalid/` breaks a rule that the JSON Schema does not check. The JSON Schema must accept it, and the app's checks (`src/check.ts`) must reject it for that one rule.
+
+| File | Rule it breaks | What was changed |
+|---|---|---|
+| `esuna-caregiver-missing.yaml` | At least one entry to the caregiver menu (`builtin` `caregiver-menu`) on a screen reachable from the root screen (spec 9.6) | The panel `caregiver-menu` at pos 5 of the screen `caregiver-confirm` is `{ pos: 5, type: empty }` (otherwise the same as `examples/esuna-minimal.yaml`) |
+
 CI checks the following on every push to main and every pull request:
 
 - The JSON Schema itself is valid against the JSON Schema metaschema.
 - Every file in `examples/` passes the JSON Schema.
-- `examples/invalid/` has files, each of them is rejected by the JSON Schema, and the only error is the one rule in the table above (`scripts/check-invalid-examples.py`).
-- The formatting (Prettier), types (`tsc`) and tests (`npm test`, which also checks that the valid examples pass the checks and the broken ones fail for the rule in the table above) of `src/` and `test/`.
+- `examples/invalid/` has files, each of them is rejected by the JSON Schema, and the only error is the one rule in the first table above; the file in the second table is accepted by the JSON Schema (`scripts/check-invalid-examples.py`).
+- The formatting (Prettier), types (`tsc`) and tests (`npm test`, which also checks that the valid examples pass the checks and the broken ones fail for the rule in the tables above) of `src/` and `test/`.
 - `dist/` is the same as a fresh build of `src/` (after changing `src/`, run `npm run build` and commit `dist/` too).
 
 The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.

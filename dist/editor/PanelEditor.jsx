@@ -498,12 +498,15 @@ function PanelView(props) {
             props.onEdit(next);
     };
     const builtin = () => (props.panel.type === 'builtin' ? props.panel : undefined);
-    /** 選べる機能。今の機能が一覧に無いときは、今の機能を先頭に足す(名前をそのまま出す) */
+    /**
+     * 選べる機能。今の機能が一覧に無いときは、今の機能を先頭に足す(名前に「一覧に無い機能」と書き添える。
+     * 取り込んだファイルにあった機能など)
+     */
     const builtinChoices = () => {
         const current = builtin();
         const list = [...props.builtins];
         if (current && !list.some((o) => o.name === current.name))
-            list.unshift({ name: current.name, label: current.name });
+            list.unshift({ name: current.name, label: props.m.builtinUnlisted(current.name) });
         return list;
     };
     /** 機能を変える。表示名が空か、前の機能の名前のままなら、表示名も新しい機能の名前にする */

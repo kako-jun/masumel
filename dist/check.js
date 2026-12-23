@@ -343,7 +343,10 @@ export function checkMasumel(data, options) {
         if (!reached.has(def.id))
             warnings.push({ code: 'unreachable', screen: where });
     }
-    // esuna: 介助者メニューへの入口が、ルートからたどり着ける画面に 1 つは要る(仕様 9.6)
+    // esuna: 介助者メニューへの入口が、ルートからたどり着ける画面に 1 つは要る(仕様 9.6)。
+    // この検査は、ここまでの検査でエラーが 1 つも無いときだけ行う(画面の木が組めないと、たどり着けるかを
+    // 決められないため)。ほかのエラーがあるファイルでは caregiverMissing は出ない。
+    // 入口が無ければ、このエラーを足してすぐ返す(それより後の検査は無い。警告はここまでに集めたものを返す)
     if (app === 'esuna') {
         const hasEntry = okScreens.some(({ def }) => reached.has(def.id) &&
             def.panels.some((p) => p.type === 'builtin' && p.name === ESUNA_CAREGIVER_ENTRY));
