@@ -581,7 +581,7 @@ esuna では、介助者メニューへの入口が、画面の木の中のパ�
 
 ### 12.2 標準ツリーの版（`base`）
 
-- 標準ツリーは `<アプリ名>-standard/<版>` の名前を持ちます（今は `libra-standard/4` と `esuna-standard/2`。`libra-standard/2` は、`libra-standard/1` のホームの「その他」に「私の言葉」（`myPhrases`）の画面を足した版。`libra-standard/3` は、`libra-standard/2` の「私の言葉」の最後に、パターン作文の入口 `{ type: pattern, label: 文を作る }` を足した版。`libra-standard/4` は、`libra-standard/3` の「私の言葉」の最後に、掲示板の入口（`bbs`）を足した版。`esuna-standard/2` は、`esuna-standard/1` の「SNS」の 4 番に、掲示板の入口（`bbs`）を足した版）。標準ツリーの中身を変えたら、版を上げます。
+- 標準ツリーは `<アプリ名>-standard/<版>` の名前を持ちます（今は `libra-standard/4` と `esuna-standard/3`。`libra-standard/2` は、`libra-standard/1` のホームの「その他」に「私の言葉」（`myPhrases`）の画面を足した版。`libra-standard/3` は、`libra-standard/2` の「私の言葉」の最後に、パターン作文の入口 `{ type: pattern, label: 文を作る }` を足した版。`libra-standard/4` は、`libra-standard/3` の「私の言葉」の最後に、掲示板の入口（`bbs`）を足した版。`esuna-standard/2` は、`esuna-standard/1` の「SNS」の 4 番に、掲示板の入口（`bbs`）を足した版。`esuna-standard/3` は、`esuna-standard/2` のヘルプの機能説明の文に、掲示板に書けることを足した版で、画面とパネルは `esuna-standard/2` と同じ）。標準ツリーの中身を変えたら、版を上げます。
 - 利用者のファイルの `base` は、利用者のファイルを作ったときの標準ツリーの名前と版です。
 - アプリの標準ツリーが、ファイルの `base` より新しいとき、アプリは介助者メニューで「標準に増えたパネル」を示し、介助者が選んだパネルをファイルに足せるようにします。アプリが利用者のファイルを勝手に書き換えることはしません。
 - 「標準に増えたパネル」は、今の標準ツリーにあって、利用者のファイルに無いパネルです。同じパネルかどうかは、次の鍵で見分けます。
