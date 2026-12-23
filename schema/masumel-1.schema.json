@@ -500,7 +500,7 @@
               }
             }
           },
-          "description": "libra: `to` is not a builtin name. Such a screen is entered through a builtin panel."
+          "description": "libra: `to` is not a builtin name. Such a screen is entered through a builtin panel (the letter board through a keyboard panel)."
         }
       ]
     },
@@ -573,7 +573,7 @@
               }
             }
           },
-          "description": "esuna: `to` is not a builtin name. Such a screen is entered through a builtin panel."
+          "description": "esuna: `to` is not a builtin name. It could not be told apart from the builtin of that name."
         }
       ]
     },
