@@ -293,6 +293,34 @@ describe('PanelEditor: libra', () => {
     expect(document.activeElement).toBe(button('続けて', '.mm-move-up'))
   })
 
+  it('パネルひとつの画面でも、前へ・後ろへの後に同じボタン、端では反対のボタンへキーボードの位置が残る', async () => {
+    const doc = libraDoc()
+    doc.screens[1].panels.push({ type: 'phrase', id: 'more', label: 'もっと', text: 'もっと。' })
+    const { editor, openScreen, openPanel } = mount('libra', doc)
+    openScreen('返事')
+    openPanel('待って')
+    await Promise.resolve()
+    const up = () => editor.querySelector('.mm-panel .mm-move-up') as HTMLButtonElement
+    const down = () => editor.querySelector('.mm-panel .mm-move-down') as HTMLButtonElement
+    const place = () => editor.querySelector('.mm-panel .mm-place')?.textContent
+    expect(place()).toBe('返事 · 2 番目')
+    down().focus()
+    fireEvent.click(down())
+    await Promise.resolve()
+    expect(place()).toBe('返事 · 3 番目')
+    expect(down().disabled).toBe(true)
+    expect(document.activeElement).toBe(up())
+    fireEvent.click(up())
+    await Promise.resolve()
+    expect(place()).toBe('返事 · 2 番目')
+    expect(document.activeElement).toBe(up())
+    fireEvent.click(up())
+    await Promise.resolve()
+    expect(place()).toBe('返事 · 1 番目')
+    expect(up().disabled).toBe(true)
+    expect(document.activeElement).toBe(down())
+  })
+
   it('下の画面へ進むパネルは、行き先に変えられないパネルがあれば消せない。理由を出す', () => {
     const { editor, openScreen, openPanel } = mount('libra', libraDoc(), {
       isLocked: (_s, p) => p.type === 'phrase' && p.id === 'continue',

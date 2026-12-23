@@ -982,10 +982,31 @@ function PanelView(props: {
     )
     if (next) props.onEdit(next)
   }
+  let rootEl: HTMLDivElement | undefined
+  /**
+   * 前へ・後ろへを押した後、同じボタンへキーボードの位置を戻す。端に着いて同じボタンが押せなくなったら、
+   * 反対のボタン、それも押せなければパネルの見出し、それも無ければ戻るボタンへ(行の ↑↓ と同じ)
+   */
+  const focusMoved = (delta: -1 | 1) =>
+    queueMicrotask(() => {
+      const root = rootEl
+      if (!root) return
+      const same = delta < 0 ? '.mm-move-up' : '.mm-move-down'
+      const other = delta < 0 ? '.mm-move-down' : '.mm-move-up'
+      const button = [same, other]
+        .map((sel) => root.querySelector<HTMLButtonElement>(sel))
+        .find((b) => b !== null && !b.disabled)
+      const target =
+        button ??
+        root.querySelector<HTMLElement>('.mm-heading') ??
+        root.querySelector<HTMLElement>('.mm-back')
+      target?.focus()
+    })
   const move = (delta: -1 | 1) => {
     const moved = movePanel(props.doc, props.screen.id, props.index, delta, props.isLocked)
     props.onMoved(moved.index)
     props.onEdit(moved.doc)
+    focusMoved(delta)
   }
   const phrase = () => (props.panel.type === 'phrase' ? props.panel : undefined)
   const position = () =>
@@ -999,7 +1020,7 @@ function PanelView(props: {
   const textMissing = () => phrase()?.text.trim() === ''
 
   return (
-    <div class="mm-view mm-panel">
+    <div class="mm-view mm-panel" ref={rootEl}>
       <button type="button" class="mm-button mm-back" onClick={() => props.onBack()}>
         {props.m.backToPanels(props.screen.title)}
       </button>
