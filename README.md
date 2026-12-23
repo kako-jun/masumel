@@ -32,6 +32,7 @@ Each file in `examples/invalid/` breaks exactly one rule of the JSON Schema. The
 | `libra-screen-to-builtin-name.yaml` | The `to` of a `screen` panel is not one of libra's `builtin` names (spec 8.3) | The first panel of home has `to: emergencyRelease` |
 | `esuna-screen-id-builtin-name.yaml` | A screen id is not one of esuna's `builtin` names (spec 9.4) | The root screen (`kind: MAIN`) has the id `timer` |
 | `esuna-screen-to-builtin-name.yaml` | The `to` of a `screen` panel is not one of esuna's `builtin` names (spec 9.4) | The first panel of the root screen has `to: timer` |
+| `esuna-pattern.yaml` | esuna does not use `pattern` (spec 9.3) | The empty cell at pos 2 of the root screen is `{ pos: 2, type: pattern, label: 文を作る }` |
 
 When an app reads the `to` examples, it also reports the error "the screen named by `to` is in the same file". A `to` with a `builtin` name either names a screen that is not in the file, or names a screen whose id breaks the rule on ids. The JSON Schema does not check that rule, so in the JSON Schema only one rule is broken. The comment at the top of each file has the details.
 

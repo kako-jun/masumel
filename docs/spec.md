@@ -40,7 +40,7 @@ Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libr
 | Cell | One section of a screen's grid. A place for a panel |
 | Fixed cell | An operation the app always places at a fixed place (libra's "Emergency", esuna's "Back", and so on). It cannot be written in a panel definition |
 | Item the app inserts | An item that appears or disappears depending on settings or state, so the app adds it to the screen. It is not written in a panel definition |
-| Screen whose contents the app builds | A list, a reading view, a player, the letter board and similar screens. They are not written as screens in a panel definition; only the panel that opens them is written |
+| Screen whose contents the app builds | A list, a reading view, a player, the letter board, the steps of pattern composition and similar screens. They are not written as screens in a panel definition; only the panel that opens them is written |
 | Root screen | The screen shown when the app opens. In libra it is `home`; in esuna it is the screen of kind `MAIN` |
 | Caregiver | A person near the user who sets up the app's settings and panel definition |
 
@@ -100,7 +100,7 @@ Screens are connected as a **tree**.
 
 | Key | Required | Value | Meaning |
 |---|---|---|---|
-| `type` | Required | One of `phrase`, `screen`, `keyboard`, `builtin`, `empty` | Kind of panel |
+| `type` | Required | One of `phrase`, `screen`, `keyboard`, `pattern`, `builtin`, `empty` | Kind of panel |
 | `pos` | Required in esuna. Not written in libra | Integer | Cell number in esuna (9.2). In libra the order of panels decides the position (8.1) |
 
 Each kind of panel can only have the keys in its table below. Any other key is an error.
@@ -139,6 +139,16 @@ Pressing it opens the letter board. The app builds the contents of the letter bo
 | Key | Required | Value | Meaning |
 |---|---|---|---|
 | `type` | Required | `keyboard` | |
+| `label` | Required | Non-empty string | Short name shown on the panel |
+| `icon` | Optional | Name of a picture in the app | Picture shown with the panel |
+
+#### `pattern` (pattern composition)
+
+Pressing it starts pattern composition. Pattern composition makes a sentence by choosing words in fixed steps, one after another (for example "what", "what to do" and "how much"). The app builds the steps, the options and the sentence templates for each language; they are not written in the file (as with the letters of the letter board). The file holds only this entry panel. This kind is for libra only (writing it in esuna is an error; 9.3).
+
+| Key | Required | Value | Meaning |
+|---|---|---|---|
+| `type` | Required | `pattern` | |
 | `label` | Required | Non-empty string | Short name shown on the panel |
 | `icon` | Optional | Name of a picture in the app | Picture shown with the panel |
 
@@ -221,7 +231,8 @@ Write a label that does not depend on state in a panel's `label` (e.g. esuna's v
   - A phrase with both `ask: painIntensity` and `urgent: true` is treated as part of the emergency whatever intensity is chosen.
   - Even without `urgent`, choosing "very" as the intensity is treated as part of the emergency (an app rule).
 - The entry to the letter board is written as `keyboard`. In the standard tree, Home's "More" screen (`homeOther`) contains `{ type: keyboard, label: 文字盤, icon: letters }`.
-- A sentence made on the letter board can be added, by the user's own action, as a phrase to a screen of the panel definition (registering a phrase). The added phrase is saved as a `phrase` like any other, without `urgent`. The standard tree's "My words" screen (`myPhrases`, inside Home's "More" screen) is where registered phrases go; it starts with no panels.
+- The entry to pattern composition is written as `pattern`. In the standard tree, the "My words" screen (`myPhrases`, inside Home's "More" screen) ends with `{ type: pattern, label: 文を作る }`.
+- A sentence made on the letter board or by pattern composition can be added, by the user's own action, as a phrase to a screen of the panel definition (registering a phrase). The added phrase is saved as a `phrase` like any other, without `urgent`. The standard tree's "My words" screen is where registered phrases go; it starts with only the entry to pattern composition (`pattern`).
 
 ### 8.3 builtin names
 
@@ -236,9 +247,11 @@ The values allowed for `name` of a libra `builtin` are the names of the followin
 | `lettersRow` | Letter board (choose a letter) |
 | `morse` | Morse input |
 
-The names in this table are used neither as screen ids in the file's `screens` nor in a `screen` panel's `to`. Screens whose contents the app builds are entered through `builtin` (libra's letter board through `keyboard`; 8.2). The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
+The names in this table are used neither as screen ids in the file's `screens` nor in a `screen` panel's `to`. Screens whose contents the app builds are entered through `builtin` (libra's letter board through `keyboard`, pattern composition through `pattern`; 8.2). The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
 
 libra also has app-internal screens that cannot be entered from a file (the screen for the finished sentence that follows the letter board's "Done", and the screen for choosing where to register it as a phrase). Their ids start with `@` (`@sentence`, `@sentenceRegister`). `@` is not a character allowed in a screen id ([5](#5-screens)), so they never clash with a file's screen ids or `to`. They are not `builtin` names either, so a file cannot have an entry to them.
+
+The ids of the steps of pattern composition also start with `@` (`@patternWhat`, `@patternAction`, `@patternAmount`, `@patternWhen`, `@patternWhere`). These screens are entered through a `pattern` panel. They are not `builtin` names, so a file cannot have a `builtin` entry to them.
 
 ### 8.4 Example
 
@@ -300,6 +313,7 @@ Every esuna screen must have `kind`. A panel definition can contain the followin
 - `urgent`: esuna has no emergency. Writing it is an error.
 - `ask`: esuna has no step before conveying. Writing it is an error.
 - `keyboard`: esuna has no letter board. Writing it is an error.
+- `pattern`: esuna has no pattern composition. Writing it is an error.
 
 ### 9.4 builtin names
 
@@ -406,7 +420,7 @@ Examples (translated from Japanese):
 - "Screen 'Requests' (requests), 3rd panel: the destination screen requestsMore is not in this file."
 - "Screen 'Home' (home): there are 5 panels. Home can hold at most 4 panels — 8 cells in total with the 4 fixed cells."
 - "Screen 'SNS' (sns-hub), cell 1: cell 1 is the fixed 'Back' cell, so no panel can be placed there. Use cells 2 to 7."
-- "Screen 'More' (homeOther), 2nd panel: there is no panel type phrse. Use one of phrase, screen, keyboard, builtin, empty."
+- "Screen 'More' (homeOther), 2nd panel: there is no panel type phrse. Use one of phrase, screen, keyboard, pattern, builtin, empty."
 - "The file format is not masumel/1. This app can read masumel/1."
 
 ### 10.4 List of checks
@@ -418,7 +432,7 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | `format` is `masumel/1` | Error | Yes |
 | `app` is `libra` or `esuna` | Error | Yes |
 | Required keys are present; no undefined keys | Error | Yes |
-| A panel's `type` is one of the 5 kinds | Error | Yes |
+| A panel's `type` is one of the 6 kinds | Error | Yes |
 | The app name in `base` equals `app` | Error | Yes |
 | Screen ids are unique within the file | Error | No |
 | The screen in a `screen` panel's `to` is in the same file | Error | No |
@@ -441,7 +455,7 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | esuna: `kind` (`MAIN` or `M`) on screens and `pos` on panels | Error | Yes |
 | esuna: `pos` is 1 to 7 on `MAIN` and 2 to 7 on `M` | Error | Yes |
 | esuna: the same `pos` is not used twice on one screen | Error | Yes |
-| esuna: no `urgent`, `ask` or `keyboard` | Error | Yes |
+| esuna: no `urgent`, `ask`, `keyboard` or `pattern` | Error | Yes |
 
 Names of screens whose contents the app builds cannot be used as screen ids or in `to`, so that screens such as libra's `emergencyRelease` can be entered only through the entries the app provides (`builtin`; libra's letter board through `keyboard`). The same applies to names such as esuna's `timer`: used as a screen id or in `to`, it could not be told apart from the `builtin` of that name.
 
@@ -462,7 +476,7 @@ Names of screens whose contents the app builds cannot be used as screen ids or i
 
 ### 12.2 Standard tree version (`base`)
 
-- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/2` and `esuna-standard/1`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen). When the contents of a standard tree change, its version goes up.
+- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/3` and `esuna-standard/1`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen, and `libra-standard/3` is `libra-standard/2` with the entry to pattern composition, `{ type: pattern, label: 文を作る }`, added at the end of "My words"). When the contents of a standard tree change, its version goes up.
 - A user file's `base` is the name and version of the standard tree at the time the user file was made.
 - When the app's standard tree is newer than a file's `base`, the app shows "panels added to the standard" in the caregiver menu, and lets the caregiver add the chosen panels to the file. The app never rewrites a user file on its own.
 
@@ -470,8 +484,9 @@ Names of screens whose contents the app builds cannot be used as screen ids or i
 
 The following panel kinds will be added in a later version once their contents are decided. They are not in the current schema. Writing them for a current app is an error (unknown kind).
 
-- `pattern`: pattern-based composition
 - `bbs`: bulletin board (BBS)
+
+Pattern composition (`pattern`) has been added in a form where the file holds only the entry panel (6.2). Whether the steps, options and sentence templates can be written in the file (so that caregivers can change the options) will be decided in a later version.
 
 ## 14. Open questions
 
