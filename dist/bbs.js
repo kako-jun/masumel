@@ -184,10 +184,38 @@ function isPictureLine(line) {
     const letters = chars.filter((c) => /[\p{L}\p{N}]/u.test(c)).length;
     return letters / chars.length < PICTURE_RATIO;
 }
+/** URL の最後に来てよい字。これ以外の記号(「.」「,」「)」「!」「?」など)は、URL の後ろの文の記号とみなす */
+const URL_LAST_CHAR = /[A-Za-z0-9/=\-_~#%&+*]/;
+/**
+ * URL を言葉(「リンク」)に置き換える。URL は ASCII の字が続くところまでとし、
+ * 最後に来た文の記号(「.」「,」「)」「!」「?」「:」「;」「'」「"」「]」「>」など)は URL に入れずに残す。
+ * 「)」は、URL の中に対になる「(」があるときだけ URL に入れる(「https://ja.wikipedia.org/wiki/A_(B)」など)
+ */
+function replaceUrls(line, word) {
+    return line.replace(/https?:\/\/[!-~]+/g, (found) => {
+        let end = found.length;
+        while (end > 0) {
+            const last = found[end - 1];
+            if (last === ')') {
+                const url = found.slice(0, end);
+                const opens = url.split('(').length - 1;
+                const closes = url.split(')').length - 1;
+                if (opens >= closes)
+                    break;
+            }
+            else if (URL_LAST_CHAR.test(last)) {
+                break;
+            }
+            end -= 1;
+        }
+        return word + found.slice(end);
+    });
+}
 /**
  * 投稿の本文を、読み上げやすい文にする(設計 §4.5)。投稿者の名前と時刻は入れない(本文だけ)。
  * - 「>>1」(全角の「＞＞１」も)を「1 へ。」に、「>>1-3」を「1から3 へ。」にする(英語は To 1. ・ To 1 to 3.)
- * - URL を「リンク」にする。URL は ASCII の字が続くところまでとし、すぐ後ろに続く日本語は残す
+ * - URL を「リンク」にする。URL は ASCII の字が続くところまでとし、すぐ後ろに続く日本語は残す。
+ *   URL の最後の文の記号(「.」「,」「)」など)は URL に入れずに残す。「)」は URL の中に「(」があるときだけ URL に入れる
  * - 文字で描いた絵(AA)の行は読まない。全部が絵なら「文字の絵」とだけ言う。文の記号だけの行(！！！！ など)は絵としない
  * - 数字と空白でない同じ字が 4 つ以上続くところ(ｗｗｗｗ・！！！！ など)は 3 つにする。
  *   数字は変えない(「10000円」や電話番号を変えないため)
@@ -204,8 +232,7 @@ export function speakableBbsText(message, locale) {
     const kept = lines.filter((line) => !isPictureLine(line));
     if (kept.length === 0)
         return lines.length > 0 ? words.picture : '';
-    const sentences = kept.map((line) => line
-        .replace(/https?:\/\/[!-~]+/g, words.link)
+    const sentences = kept.map((line) => replaceUrls(line, words.link)
         .replace(/(?:>|＞|&gt;){2,3}\s*([0-9０-９]+)(?:\s*[-－‐−~～〜]\s*([0-9０-９]+))?\s*/g, (_, from, to) => to === undefined ? words.reply(toHalf(from)) : words.replyRange(toHalf(from), toHalf(to)))
         .replace(/([^\p{N}\s])\1{3,}/gu, '$1$1$1')
         .trim());

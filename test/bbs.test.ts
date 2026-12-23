@@ -365,6 +365,45 @@ describe('読み上げの整形(speakableBbsText)', () => {
     expect(speakableBbsText('see https://example.com/a?b=1。ok', 'en')).toBe('see link。ok')
   })
 
+  it('URL の後ろのかっこは、URL に入れずに残す。URL の中に「(」があれば「)」は URL に入れる', () => {
+    expect(speakableBbsText('(https://x.com/a)。', 'ja')).toBe('(リンク)。')
+    expect(speakableBbsText('（https://x.com/a）を見て', 'ja')).toBe('（リンク）を見て')
+    expect(speakableBbsText('see (https://x.com/a)', 'en')).toBe('see (link)')
+    expect(speakableBbsText('https://ja.wikipedia.org/wiki/A_(B) です', 'ja')).toBe('リンク です')
+    expect(speakableBbsText('(see https://ja.wikipedia.org/wiki/A_(B))', 'en')).toBe('(see link)')
+    expect(speakableBbsText('[https://x.com/a] <https://x.com/b>', 'en')).toBe('[link] <link>')
+  })
+
+  it('URL の後ろの文の終わりの「.」「!」「?」は、URL に入れずに残す', () => {
+    expect(speakableBbsText('See https://x.com/a.', 'en')).toBe('See link.')
+    expect(speakableBbsText('Look at https://x.com/a!', 'en')).toBe('Look at link!')
+    expect(speakableBbsText('Is it https://x.com/a?', 'en')).toBe('Is it link?')
+    expect(speakableBbsText('See https://x.com/a.\nThanks', 'en')).toBe('See link. Thanks')
+    expect(speakableBbsText('"https://x.com/a"; then \'https://x.com/b\':', 'en')).toBe(
+      '"link"; then \'link\':',
+    )
+  })
+
+  it('URL の後ろの「,」は、URL に入れずに残す', () => {
+    expect(speakableBbsText('First https://x.com/a, then https://x.com/b.', 'en')).toBe(
+      'First link, then link.',
+    )
+  })
+
+  it('URL のすぐ後ろの日本語と文の記号は残す', () => {
+    expect(speakableBbsText('https://x.com/a。見てね', 'ja')).toBe('リンク。見てね')
+    expect(speakableBbsText('https://x.com/a、これ', 'ja')).toBe('リンク、これ')
+    expect(speakableBbsText('https://x.com/a.これ', 'ja')).toBe('リンク.これ')
+  })
+
+  it('URL の問い合わせ(?a=1)や位置(#b)は URL に入れる', () => {
+    expect(speakableBbsText('https://x.com/a?b=1&c=2#top です', 'ja')).toBe('リンク です')
+    expect(speakableBbsText('https://x.com/search?q=a+b', 'en')).toBe('link')
+    expect(speakableBbsText('https://x.com/a/#section-2.', 'en')).toBe('link.')
+    expect(speakableBbsText('https://x.com/%E3%81%82?x=y_z~ ok', 'en')).toBe('link ok')
+    expect(speakableBbsText('https://x.com/a/ ok', 'en')).toBe('link ok')
+  })
+
   it('「！！！！」「…………」だけの行は、絵とせずに読む(4 つ以上は 3 つにする)', () => {
     expect(speakableBbsText('すごい\n！！！！\nほんとに', 'ja')).toBe('すごい。！！！ほんとに')
     expect(speakableBbsText('うーん\n…………', 'ja')).toBe('うーん。………')
