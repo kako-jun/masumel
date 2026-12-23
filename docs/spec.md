@@ -17,14 +17,14 @@ Two apps use this format.
 | [esuna](https://github.com/kako-jun/esuna) | An entertainment app for blind people. The whole screen is split into 9 cells and the user operates it by the position they press | 9 cells (3 × 3) |
 | [libra](https://github.com/kako-jun/libra) | A communication app for bedridden people. With one switch, the user stops a frame that moves on its own (scanning) to choose | 8 cells |
 
-Both apps draw every screen from a panel definition. Each app ships with a panel definition called the "standard tree". When a caregiver edits it inside the app, a panel definition for that user is made.
+Both apps draw their menu screens (the tree of screens) from a panel definition. Each app ships with a panel definition called the "standard tree". When a caregiver edits it inside the app, a panel definition for that user is made.
 
 This document is written for two purposes:
 
 - for people to read as a specification;
 - for programs such as AI agents to write correct panel definitions.
 
-The only way for a person to change a panel definition is the editor in the caregiver menu of each app. The editor looks and works the same in both apps. Writing a panel definition in a text editor and importing it is not an intended use.
+People change a panel definition mainly in the editor in the caregiver menu of each app. The editor looks and works the same in both apps. Users are not expected to write a panel definition as text and import it. Importing accepts only a file that passes the checks in section 10.
 
 Related issues: esuna [#164](https://github.com/kako-jun/esuna/issues/164), libra [#239](https://github.com/kako-jun/libra/issues/239).
 
