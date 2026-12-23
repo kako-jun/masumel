@@ -10,6 +10,7 @@
 // (仕様 10.3。アプリの言葉と言語で言うため)。
 // 別のアプリのファイルは、最初に止める(appMismatch)。
 import { isRootScreen, askNames, builtinNames, panelCapacity, positionsOf, reservedNames, unsupportedTypes, LIBRA_FIXED_CELLS, ESUNA_FIXED_POSITIONS, ESUNA_POSITIONS, ESUNA_CAREGIVER_ENTRY, BBS_BOARDS, BBS_BOARD_ID_PATTERN, } from './apps.js';
+import { baseRelation } from './base.js';
 import { ESUNA_KINDS, MASUMEL_APPS, MASUMEL_FORMAT, PANEL_TYPES, } from './types.js';
 export const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const ICON_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -45,6 +46,18 @@ function isPlainObject(value) {
 }
 function isText(value) {
     return typeof value === 'string' && value.length > 0;
+}
+/** known のうち、base と同じ名前の標準ツリーで一番新しい版。同じ名前が無ければ undefined */
+function newestBase(base, known) {
+    let newest;
+    for (const k of known) {
+        const relation = baseRelation(k, base);
+        if (relation === 'other')
+            continue;
+        if (newest === undefined || baseRelation(k, newest) === 'newer')
+            newest = k;
+    }
+    return newest;
 }
 /**
  * パネル定義を検査する(仕様 10 章)。data は YAML を読んだあとのデータ。
@@ -83,8 +96,12 @@ export function checkMasumel(data, options) {
         !BASE_PATTERN.test(data.base) ||
         !data.base.startsWith(`${app}-standard/`))
         errors.push({ code: 'base', detail: { value: String(data.base), app } });
-    else if (!options.standardBases.includes(data.base))
-        warnings.push({ code: 'baseUnknown', detail: { value: data.base } });
+    else if (!options.standardBases.includes(data.base)) {
+        const newest = newestBase(data.base, options.standardBases);
+        warnings.push(newest !== undefined && baseRelation(data.base, newest) === 'newer'
+            ? { code: 'baseNewer', detail: { value: data.base, known: newest } }
+            : { code: 'baseUnknown', detail: { value: data.base } });
+    }
     if (data.locale === undefined)
         errors.push({ code: 'missingKey', detail: { key: 'locale' } });
     else if (typeof data.locale !== 'string' ||

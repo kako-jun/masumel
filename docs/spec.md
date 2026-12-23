@@ -4,6 +4,17 @@ This is an English translation. The authoritative text is the Japanese version, 
 
 The JSON Schema for machine checking is [../schema/masumel-1.schema.json](../schema/masumel-1.schema.json). Rules that the schema cannot express are listed in "10. Checks the app performs".
 
+This document, the JSON Schema and the example files can also be read at these URLs (the public page on GitHub Pages). The JSON Schema's `$id` is the JSON Schema URL below.
+
+| What | URL |
+|---|---|
+| Entrance of the public page | <https://kako-jun.github.io/masumel/> |
+| Specification (Japanese, authoritative) | <https://kako-jun.github.io/masumel/docs/spec.ja.html> |
+| Specification (English translation) | <https://kako-jun.github.io/masumel/docs/spec.html> |
+| JSON Schema | <https://kako-jun.github.io/masumel/schema/masumel-1.schema.json> |
+| Example for libra | <https://kako-jun.github.io/masumel/examples/libra-minimal.yaml> |
+| Example for esuna | <https://kako-jun.github.io/masumel/examples/esuna-minimal.yaml> |
+
 ## 1. What this format is
 
 `masumel/1` is a format for writing the **tree of screens and panels** of a web app that is operated by pressing panels laid out in a grid. A file written in this format is called a "panel definition" in this document.
@@ -528,6 +539,7 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | The app knows the `icon` name | Warning (shown without a picture) | No |
 | The app has the `locale` language | Error | No |
 | The app knows the standard tree in `base` | Warning ("panels added to the standard" cannot be offered) | No |
+| `base` is not a newer version than every standard tree of the same name that the app knows (12.2) | Warning (the app says the file was made with a newer version of the app; "panels added to the standard" cannot be offered; with this warning, the "knows" warning above is not given) | No |
 | libra: no `kind` on screens and no `pos` on panels | Error | Yes |
 | libra: at most 4 panels on Home and at most 6 on other screens | Error | Yes |
 | libra: only caregivers can add or remove `urgent` | App rule (not a file check) | No |
@@ -571,6 +583,34 @@ Rules:
 - **Panels added to the standard.** When the file's `base` has the same name as the current standard tree and an older version, a list appears under the list of screens (12.2). When the version is the same, newer or cannot be read, the list does not appear (so that "Checked" never makes `base` older).
 - **Unused screens.** Screens that cannot be reached from the root screen (an imported file may have them) do not appear on the panel screens (a warning in section 10). The editor says how many there are, and "Remove unused screens" removes them with their panels.
 
+### 11.2 Importing a shared file
+
+Besides moving to a new device, panel definition files are given to family members or other users, or written by an AI agent for a user. The app imports such a file on the data tab of the caregiver menu. The flow is the same in both apps.
+
+1. When a file is chosen, the app runs the checks in section 10. If there is an error, the app keeps the current panel definition and shows the result messages. When there are many result messages, the app may show only the first ones and say how many more there are. A file for the other app (a different `app`) is stopped first, and the app says which app the file is for.
+2. If there is no error, the app asks for confirmation before replacing anything. The confirmation says:
+   - The file's name and who made it (`title` and `author` in `meta`, only when written).
+   - Which language's panels are replaced (`locale`).
+   - The standard tree it was made from (`base`), and how it relates to the app's standard tree (the table below).
+   - The number of screens and panels: the screens that can be reached from the root screen, and the panels other than empty cells on those screens.
+   - What changes from the current panel definition of the same language: the number of screens added, screens removed, and screens whose contents (title, kind, panels) change. Screens are matched by id, and only screens that can be reached from the root screen are compared on both sides. When everything is the same, the app says so.
+   - The warnings of the checks.
+3. Choosing "Yes" replaces the panel definition of that language with the file's contents and saves it. Choosing "No" changes nothing. So that nothing is replaced by mistake, "No" is selected when the confirmation appears.
+4. If saving fails, the app keeps the current panel definition and says that it could not save.
+
+Importing does not change settings (scanning speed, text size, voice and so on; the start of section 11). The app does not fix the contents of a user file on its own either (for example, `base` is saved as written in the file).
+
+What differs by how `base` relates to the app's standard tree:
+
+| Relation | What the app does |
+|---|---|
+| Same name, same version | The confirmation says the file is the same version as the current standard tree |
+| Same name, the file's version is older | The file can be imported. The confirmation says that after importing, "panels added to the standard" (11.1, 12.2) appears in the editor, where new panels can be chosen and added |
+| Same name, the file's version is newer than every version the app knows | A warning (10.4). The file can be imported. The app says the file was made with a newer version of the app, that "panels added to the standard" cannot be offered, and that importing after updating the app compares correctly. A file that uses kinds or names added in the newer version fails the checks in section 10 and cannot be imported (12.1) |
+| A version the app does not know (and not newer) | A warning (10.4) |
+
+The summary and the changes in the confirmation are counted by `summarizeMasumel` and `compareMasumel` in this repository (`src/summary.ts`), and the relation of `base` is found by `baseRelation` (`src/base.ts`). Both apps use the same functions. The app turns them into sentences (10.3).
+
 ## 12. Versions
 
 ### 12.1 Format version (`format`)
@@ -584,6 +624,7 @@ Rules:
 - A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/4` and `esuna-standard/3`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen, `libra-standard/3` is `libra-standard/2` with the entry to pattern composition, `{ type: pattern, label: 文を作る }`, added at the end of "My words", `libra-standard/4` is `libra-standard/3` with the entry to the message board (`bbs`) added at the end of "My words", `esuna-standard/2` is `esuna-standard/1` with the entry to the message board (`bbs`) added at cell 4 of "SNS", and `esuna-standard/3` is `esuna-standard/2` with the help feature description changed to say that posts can also be written on the message board; its screens and panels are the same as `esuna-standard/2`). When the contents of a standard tree change, its version goes up.
 - A user file's `base` is the name and version of the standard tree at the time the user file was made.
 - When the app's standard tree is newer than a file's `base`, the app shows "panels added to the standard" in the caregiver menu, and lets the caregiver add the chosen panels to the file. The app never rewrites a user file on its own.
+- When a file's `base` is a newer version than every standard tree of the same name that the app knows (a file made with a newer version of the app), the app gives a warning (10.4) and says that the file was made with a newer version of the app. It still loads the file. It does not show "panels added to the standard".
 - "Panels added to the standard" are panels that the current standard tree has and the user file does not. Whether two panels are the same panel is decided by this key:
 
   | Panel kind | Key |

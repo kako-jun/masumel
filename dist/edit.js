@@ -2,6 +2,7 @@
 // 新しいパネル定義を返す。画面の言葉や、どの定型文を消せないかはアプリが決めるので、ここでは
 // 引数(isLocked など)で受け取る。
 import { ESUNA_FIXED_POSITIONS, layoutOf, panelCapacity, positionsOf, rootScreenId, } from './apps.js';
+import { baseRelation } from './base.js';
 /** 画面を id で引く */
 export function findScreen(doc, id) {
     return doc.screens.find((s) => s.id === id);
@@ -467,19 +468,12 @@ export function addStandardPanel(doc, standard, addition, at) {
     }
     return next;
 }
-/** 標準ツリーの名前と版(例 libra-standard/3)を、名前と版の番号に分ける。形が違えば null */
-function parseBase(base) {
-    const match = /^([a-z]+-standard)\/([1-9][0-9]*)$/.exec(base);
-    return match ? { name: match[1], version: Number(match[2]) } : null;
-}
 /**
  * パネル定義の base が、標準ツリーの base と同じ名前で、版が古いか(仕様 §12.2 の「標準に増えたパネル」を
  * 出すとき)。版が同じ・新しい・読めないときは false(base を古くしないため)
  */
 export function isOlderBase(base, standardBase) {
-    const a = parseBase(base);
-    const b = parseBase(standardBase);
-    return a !== null && b !== null && a.name === b.name && a.version < b.version;
+    return baseRelation(base, standardBase) === 'older';
 }
 /** 2 つのパネル定義が同じか */
 export function sameDoc(a, b) {

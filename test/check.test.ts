@@ -323,7 +323,7 @@ describe('checkMasumel: 警告(読み込む)', () => {
     expect(result.doc).not.toBeNull()
   })
 
-  it('予約名(固定マスの役割)の builtin・知らない絵・知らない標準ツリー', () => {
+  it('予約名(固定マスの役割)の builtin・知らない絵・新しい版の標準ツリー', () => {
     const doc = { ...valid(), base: 'libra-standard/9' }
     screensOf(doc)[2].panels.push(
       { type: 'builtin', name: 'emergency', label: '緊急' },
@@ -331,7 +331,29 @@ describe('checkMasumel: 警告(読み込む)', () => {
     )
     const result = checkMasumel(doc, OPTIONS)
     expect(result.errors).toEqual([])
-    expect(codes(result.warnings).sort()).toEqual(['baseUnknown', 'iconUnknown', 'reservedBuiltin'])
+    expect(codes(result.warnings).sort()).toEqual(['baseNewer', 'iconUnknown', 'reservedBuiltin'])
+  })
+
+  it('知っている版より新しい標準ツリーは baseNewer(一番新しい知っている版を detail.known に入れる)', () => {
+    const doc = { ...valid(), base: 'libra-standard/5' }
+    const result = checkMasumel(doc, {
+      ...OPTIONS,
+      standardBases: ['libra-standard/1', 'libra-standard/4', 'libra-standard/2'],
+    })
+    expect(result.doc).not.toBeNull()
+    expect(result.warnings).toEqual([
+      { code: 'baseNewer', detail: { value: 'libra-standard/5', known: 'libra-standard/4' } },
+    ])
+  })
+
+  it('知らない版でも、知っている版より新しくなければ baseUnknown', () => {
+    const doc = { ...valid(), base: 'libra-standard/2' }
+    const result = checkMasumel(doc, { ...OPTIONS, standardBases: ['libra-standard/3'] })
+    expect(result.warnings).toEqual([
+      { code: 'baseUnknown', detail: { value: 'libra-standard/2' } },
+    ])
+    const none = checkMasumel(doc, { ...OPTIONS, standardBases: [] })
+    expect(none.warnings).toEqual([{ code: 'baseUnknown', detail: { value: 'libra-standard/2' } }])
   })
 })
 

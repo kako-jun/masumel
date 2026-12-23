@@ -11,7 +11,23 @@
 - [esuna](https://github.com/kako-jun/esuna): 目の見えない人の娯楽アプリ（1 画面 9 マス）。
 - [libra](https://github.com/kako-jun/libra): 病床の意思伝達アプリ。1 つのスイッチと自動のスキャンで操作する（1 画面 8 マス）。
 
-libra は、メニューの画面（画面の木）をこの形式のパネル定義から描き、介助者メニューに共通の編集画面を置いています。esuna も同じ形に移っている途中です。
+両アプリとも、メニューの画面（画面の木）をこの形式のパネル定義から描き、介助者メニューに共通の編集画面を置いています。パネル定義のファイルは、介助者メニューのデータタブで書き出し・取り込みができ、家族やほかの利用者に渡せます（仕様 11.2）。
+
+## 公開ページ
+
+仕様・JSON Schema・例のファイルを、GitHub Pages の公開ページで URL から読めるようにしています。AI エージェントなどのプログラムは、JSON Schema と仕様を読めば、利用者の代わりに正しいパネル定義を書けます。
+
+| 何か | URL |
+|---|---|
+| 公開ページの入口 | <https://kako-jun.github.io/masumel/> |
+| 仕様（日本語。正本） | <https://kako-jun.github.io/masumel/docs/spec.ja.html> |
+| 仕様（英語訳） | <https://kako-jun.github.io/masumel/docs/spec.html> |
+| JSON Schema（`$id` もこの URL） | <https://kako-jun.github.io/masumel/schema/masumel-1.schema.json> |
+| 例 | <https://kako-jun.github.io/masumel/examples/libra-minimal.yaml>・<https://kako-jun.github.io/masumel/examples/esuna-minimal.yaml> |
+
+公開ページは、GitHub Pages の標準の Jekyll が、このリポジトリの main のルートから組み立てます。載せるのは `index.md`（入口）・`docs/`・`schema/`・`examples/`・`LICENSE` だけで、ほかは `_config.yml` で外しています。ページの言語は `ja` で、英語訳の仕様（`docs/spec.md`）だけを `en` にしています（`_config.yml` の `defaults` と、テーマの default のレイアウトを写した `_layouts/default.html`）。
+
+公開ページが出るのは、リポジトリの持ち主が GitHub Pages を有効にしてからです（Settings → Pages で「Deploy from a branch」を選び、ブランチ `main`、フォルダ `/ (root)` にする）。
 
 ## 中身
 
@@ -23,9 +39,10 @@ libra は、メニューの画面（画面の木）をこの形式のパネル�
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
 | [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例と、アプリの検査だけが拒否する例（下の表） |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | `examples/invalid/` のファイルが、それぞれ決められた 1 つの規則だけで JSON Schema に拒否されること（JSON Schema が見ない規則のファイルは、JSON Schema が受け入れること）を確かめるスクリプト |
-| [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数と、掲示板を読む部品・書く部品（`src/bbs.ts`。仕様 6.4・6.5）と文字盤の文字の並び（`src/letters.ts`。仕様 6.6）（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
+| [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数・取り込む前の確認の関数（`src/summary.ts`・`src/base.ts`。仕様 11.2）と、掲示板を読む部品・書く部品（`src/bbs.ts`。仕様 6.4・6.5）と文字盤の文字の並び（`src/letters.ts`。仕様 6.6）（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
 | [dist/](./dist/) | `src/` から作った JavaScript と型の宣言（`npm run build`）。アプリは git の依存として取り込むときにビルドしないので、リポジトリに入れる |
 | [test/](./test/) | `src/` のテスト（vitest） |
+| [index.md](./index.md)・[_config.yml](./_config.yml)・[_layouts/default.html](./_layouts/default.html) | 公開ページの入口と、公開ページの組み立ての設定とレイアウト（上の「公開ページ」） |
 
 次の表の `examples/invalid/` のファイルは、どれも JSON Schema の規則を 1 つだけ破ります。どの規則を破るかは次のとおりです（仕様 10.4 の表の行を、アプリごとに言い換えて書きます）。
 
@@ -54,6 +71,7 @@ CI は、main への push と、pull request のたびに、次のことを検�
 - `examples/invalid/` にファイルがあり、上の 1 つ目の表のファイルはどれも JSON Schema に拒否され、そのエラーが表の 1 つの規則のものだけであること。2 つ目の表のファイルはどれも JSON Schema に受け入れられること（`scripts/check-invalid-examples.py`）。
 - `src/` と `test/` の書き方（Prettier）、型（`tsc`）、テスト（`npm test`。`examples/` の正しい例は検査を通り、壊した例は上の表の規則のエラーになることも含む）。
 - `dist/` が、`src/` からビルドし直したものと同じであること（`src/` を直したら、`npm run build` で `dist/` も作り直してコミットする）。
+- 公開ページを GitHub Pages と同じ Jekyll で組み立てられ、仕様・JSON Schema・例が載り、コードとテストが載らないこと。日本語の仕様のページの言語が `ja`、英語訳の仕様のページの言語が `en` であること。
 
 JSON Schema は構造を検査します。Schema で表せない規則（`to` の行き先の画面がファイルにあること、など）はアプリが検査します。一覧は仕様の 10 章にあります。
 
@@ -107,6 +125,20 @@ if (result.doc) {
 ```
 
 編集の関数（`addPanel`・`movePanel`・`removePanel`・`resetScreen`・`standardAdditions` など）も、ここから読めます。
+
+### 取り込む前の確認（`masumel`）
+
+共有されたパネル定義を取り込む前の確認（仕様 11.2）に使う関数です。両アプリが同じものを使います。結果は数と画面の id・題名で返すので、文にするのはアプリです。
+
+```js
+import { baseRelation, compareMasumel, summarizeMasumel } from 'masumel'
+
+const summary = summarizeMasumel(result.doc) // title・author・base・locale・screens(画面の数)・panels(パネルの数)・unusedScreens
+const relation = baseRelation(result.doc.base, standardTree.base) // 'same'・'older'・'newer'・'other'
+const changes = compareMasumel(currentTree, result.doc) // added・removed・changed(画面の一覧)・same
+```
+
+`base` が、アプリが知っている版のどれよりも新しいファイルは、検査（`checkMasumel`）が警告 `baseNewer` を返します（知らない版の警告 `baseUnknown` とは別）。
 
 ### 編集画面の部品（`masumel/editor`）
 

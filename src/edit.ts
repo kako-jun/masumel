@@ -8,6 +8,7 @@ import {
   positionsOf,
   rootScreenId,
 } from './apps.js'
+import { baseRelation } from './base.js'
 import type { BbsBoard, MasumelApp, MasumelDoc, PanelDef, PanelType, ScreenDef } from './types.js'
 
 /** パネルが消せない・変えられない・動かせないか(アプリが決める。例: libra の返事の 続けて・やめて・変えて) */
@@ -550,20 +551,12 @@ export function addStandardPanel(
   return next
 }
 
-/** 標準ツリーの名前と版(例 libra-standard/3)を、名前と版の番号に分ける。形が違えば null */
-function parseBase(base: string): { name: string; version: number } | null {
-  const match = /^([a-z]+-standard)\/([1-9][0-9]*)$/.exec(base)
-  return match ? { name: match[1], version: Number(match[2]) } : null
-}
-
 /**
  * パネル定義の base が、標準ツリーの base と同じ名前で、版が古いか(仕様 §12.2 の「標準に増えたパネル」を
  * 出すとき)。版が同じ・新しい・読めないときは false(base を古くしないため)
  */
 export function isOlderBase(base: string, standardBase: string): boolean {
-  const a = parseBase(base)
-  const b = parseBase(standardBase)
-  return a !== null && b !== null && a.name === b.name && a.version < b.version
+  return baseRelation(base, standardBase) === 'older'
 }
 
 /** 2 つのパネル定義が同じか */

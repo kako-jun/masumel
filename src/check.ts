@@ -24,6 +24,7 @@ import {
   BBS_BOARDS,
   BBS_BOARD_ID_PATTERN,
 } from './apps.js'
+import { baseRelation } from './base.js'
 import {
   type BbsBoard,
   type BbsPanel,
@@ -93,7 +94,13 @@ export type MasumelIssueCode =
   | 'notTrue'
   | 'base'
   | 'locale'
+  /** base の標準ツリーを、アプリが知らない(新しい版のときは baseNewer)。detail.value */
   | 'baseUnknown'
+  /**
+   * base が、アプリが知っている同じ名前の標準ツリーのどれよりも新しい版(新しい版のアプリで作ったファイル。
+   * 仕様 12.2)。detail.value(ファイルの base)・detail.known(アプリが知っている一番新しい版)
+   */
+  | 'baseNewer'
   | 'screensEmpty'
   | 'idPattern'
   | 'duplicateScreen'
@@ -192,6 +199,17 @@ function isText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
+/** known のうち、base と同じ名前の標準ツリーで一番新しい版。同じ名前が無ければ undefined */
+function newestBase(base: string, known: readonly string[]): string | undefined {
+  let newest: string | undefined
+  for (const k of known) {
+    const relation = baseRelation(k, base)
+    if (relation === 'other') continue
+    if (newest === undefined || baseRelation(k, newest) === 'newer') newest = k
+  }
+  return newest
+}
+
 /**
  * パネル定義を検査する(仕様 10 章)。data は YAML を読んだあとのデータ。
  * エラーも警告も全部集めて返す(最初の 1 つで止めない)。ただし、ファイルの形が全く違う
@@ -233,8 +251,14 @@ export function checkMasumel(data: unknown, options: MasumelCheckOptions): Masum
     !data.base.startsWith(`${app}-standard/`)
   )
     errors.push({ code: 'base', detail: { value: String(data.base), app } })
-  else if (!options.standardBases.includes(data.base))
-    warnings.push({ code: 'baseUnknown', detail: { value: data.base } })
+  else if (!options.standardBases.includes(data.base)) {
+    const newest = newestBase(data.base, options.standardBases)
+    warnings.push(
+      newest !== undefined && baseRelation(data.base, newest) === 'newer'
+        ? { code: 'baseNewer', detail: { value: data.base, known: newest } }
+        : { code: 'baseUnknown', detail: { value: data.base } },
+    )
+  }
 
   if (data.locale === undefined) errors.push({ code: 'missingKey', detail: { key: 'locale' } })
   else if (
