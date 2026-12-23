@@ -32,6 +32,7 @@
 | `libra-screen-to-builtin-name.yaml` | `screen` パネルの `to` が、libra の `builtin` の名前（仕様 8.3）でない | ホームの 1 つ目のパネルを `to: emergencyRelease` にした |
 | `esuna-screen-id-builtin-name.yaml` | 画面の id が、esuna の `builtin` の名前（仕様 9.4）でない | ルート画面（`kind: MAIN`）の id を `timer` にした |
 | `esuna-screen-to-builtin-name.yaml` | `screen` パネルの `to` が、esuna の `builtin` の名前（仕様 9.4）でない | ルート画面の 1 つ目のパネルを `to: timer` にした |
+| `esuna-pattern.yaml` | esuna で `pattern` を使わない（仕様 9.3） | ルート画面の 2 番の空きマスを `{ pos: 2, type: pattern, label: 文を作る }` にした |
 
 `to` の例は、アプリで読むと、ほかに「`to` の画面が同じファイルにある」のエラーも出ます。`builtin` の名前を `to` に書くと、その名前の画面がファイルに無いか、その名前の画面の id が id の規則を破るかの、どちらかになるからです。この規則は JSON Schema が見ない規則なので、JSON Schema で破れる規則は 1 つだけです。くわしくは各ファイルの先頭のコメントにあります。
 

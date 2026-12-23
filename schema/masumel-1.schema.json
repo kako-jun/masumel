@@ -238,6 +238,29 @@
       ],
       "additionalProperties": false
     },
+    "patternPanel": {
+      "description": "Starts pattern composition (libra only). The app builds the steps, options and sentence templates; the file holds only this entry.",
+      "type": "object",
+      "properties": {
+        "pos": {
+          "$ref": "#/$defs/pos"
+        },
+        "type": {
+          "const": "pattern"
+        },
+        "label": {
+          "$ref": "#/$defs/text"
+        },
+        "icon": {
+          "$ref": "#/$defs/icon"
+        }
+      },
+      "required": [
+        "type",
+        "label"
+      ],
+      "additionalProperties": false
+    },
     "builtinPanel": {
       "description": "Runs a built-in function of the app or opens a screen whose contents the app builds.",
       "type": "object",
@@ -290,6 +313,7 @@
             "phrase",
             "screen",
             "keyboard",
+            "pattern",
             "builtin",
             "empty"
           ]
@@ -342,6 +366,21 @@
           },
           "then": {
             "$ref": "#/$defs/keyboardPanel"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "pattern"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/patternPanel"
           }
         },
         {
@@ -434,6 +473,13 @@
       ],
       "description": "esuna: reserved names of fixed-cell roles. The app ignores such a panel with a warning."
     },
+    "esunaUnsupportedType": {
+      "enum": [
+        "keyboard",
+        "pattern"
+      ],
+      "description": "esuna: panel kinds that esuna does not have (no letter board, no pattern composition)."
+    },
     "libraPanel": {
       "allOf": [
         {
@@ -521,11 +567,11 @@
             "ask": false,
             "type": {
               "not": {
-                "const": "keyboard"
+                "$ref": "#/$defs/esunaUnsupportedType"
               }
             }
           },
-          "description": "esuna has no emergency, no step before conveying and no letter board."
+          "description": "esuna has no emergency, no step before conveying, no letter board and no pattern composition."
         },
         {
           "if": {

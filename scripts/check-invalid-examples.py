@@ -25,6 +25,7 @@ EXPECTED = {
     "libra-screen-to-builtin-name.yaml": ("/screens/0/panels/0/to", {"$ref": "#/$defs/libraBuiltinName"}),
     "esuna-screen-id-builtin-name.yaml": ("/screens/0/id", {"$ref": "#/$defs/esunaBuiltinName"}),
     "esuna-screen-to-builtin-name.yaml": ("/screens/0/panels/0/to", {"$ref": "#/$defs/esunaBuiltinName"}),
+    "esuna-pattern.yaml": ("/screens/0/panels/1/type", {"$ref": "#/$defs/esunaUnsupportedType"}),
 }
 
 
