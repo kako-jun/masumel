@@ -24,6 +24,28 @@
 
 JSON Schema は構造を検査します。Schema で表せない規則（`to` の行き先の画面がファイルにあること、など）はアプリが検査します。一覧は仕様の 10 章にあります。
 
+## 使い方
+
+このリポジトリは、依存の無い npm のパッケージとしても使えます。`package.json` に、git の依存としてタグを指定して足します。
+
+```json
+{
+  "dependencies": {
+    "masumel": "github:kako-jun/masumel#v1.0.0"
+  }
+}
+```
+
+足したあと、JSON Schema を JSON として import します。
+
+```js
+import schema from 'masumel/schema/masumel-1.schema.json'
+```
+
+Vite などのバンドラーは JSON のファイルをそのまま import できるので、ほかの設定は要りません。
+
+JSON Schema（draft 2020-12）は普通の JSON なので、どの言語でも、JSON Schema のライブラリでパネル定義を検査できます。YAML を読んでデータにしてから、JSON Schema で検査します。
+
 ファイルを検査するコードと、両アプリで共通の編集画面の部品は、後でこのリポジトリに足します。
 
 ## ライセンス

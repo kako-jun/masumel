@@ -24,6 +24,28 @@ Both apps draw every screen from a panel definition in this format. Caregivers c
 
 The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
 
+## How to use
+
+This repository is also an npm package with no dependencies. Add it to `package.json` as a git dependency, pinned to a tag:
+
+```json
+{
+  "dependencies": {
+    "masumel": "github:kako-jun/masumel#v1.0.0"
+  }
+}
+```
+
+Then import the schema as JSON:
+
+```js
+import schema from 'masumel/schema/masumel-1.schema.json'
+```
+
+Bundlers such as Vite import JSON files directly, so no extra setup is needed.
+
+The schema is plain JSON Schema (draft 2020-12), so code in any language can check a panel definition with a JSON Schema library: read the YAML into data, then validate it against the schema.
+
 Code for checking files and the shared editor will be added to this repository later.
 
 ## License

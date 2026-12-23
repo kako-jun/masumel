@@ -1,0 +1,22 @@
+{
+  "name": "masumel",
+  "version": "1.0.0",
+  "description": "masumel/1: a YAML format for the tree of screens and panels of grid-panel web apps, with its JSON Schema",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kako-jun/masumel.git"
+  },
+  "files": [
+    "schema",
+    "docs",
+    "examples",
+    "README.md",
+    "README.ja.md",
+    "LICENSE"
+  ],
+  "exports": {
+    "./schema/masumel-1.schema.json": "./schema/masumel-1.schema.json",
+    "./package.json": "./package.json"
+  }
+}
