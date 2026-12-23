@@ -21,9 +21,9 @@ libra は、メニューの画面（画面の木）をこの形式のパネル�
 | [docs/spec.md](./docs/spec.md) | 仕様（英語訳） |
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema（draft 2020-12） |
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
-| [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例と、アプリの検査だけが拒否する例 1 つ（下の表） |
+| [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例と、アプリの検査だけが拒否する例（下の表） |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | `examples/invalid/` のファイルが、それぞれ決められた 1 つの規則だけで JSON Schema に拒否されること（JSON Schema が見ない規則のファイルは、JSON Schema が受け入れること）を確かめるスクリプト |
-| [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
+| [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数と、掲示板を読む部品（`src/bbs.ts`。仕様 6.4）（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
 | [dist/](./dist/) | `src/` から作った JavaScript と型の宣言（`npm run build`）。アプリは git の依存として取り込むときにビルドしないので、リポジトリに入れる |
 | [test/](./test/) | `src/` のテスト（vitest） |
 
@@ -36,20 +36,22 @@ libra は、メニューの画面（画面の木）をこの形式のパネル�
 | `esuna-screen-id-builtin-name.yaml` | 画面の id が、esuna の `builtin` の名前（仕様 9.4）でない | ルート画面（`kind: MAIN`）の id を `timer` にした |
 | `esuna-screen-to-builtin-name.yaml` | `screen` パネルの `to` が、esuna の `builtin` の名前（仕様 9.4）でない | ルート画面の 1 つ目のパネルを `to: timer` にした |
 | `esuna-pattern.yaml` | esuna で `pattern` を使わない（仕様 9.3） | ルート画面の 2 番の空きマスを `{ pos: 2, type: pattern, label: 文を作る }` にした |
+| `libra-bbs-no-boards.yaml` | `bbs` のパネルの板は 1〜6 つ（仕様 6.4） | 画面 `homeOther` の `bbs` のパネルを `boards: []` にした（ほかは `examples/libra-minimal.yaml` と同じ） |
 
 `to` の例は、アプリで読むと、ほかに「`to` の画面が同じファイルにある」のエラーも出ます。`builtin` の名前を `to` に書くと、その名前の画面がファイルに無いか、その名前の画面の id が id の規則を破るかの、どちらかになるからです。この規則は JSON Schema が見ない規則なので、JSON Schema で破れる規則は 1 つだけです。くわしくは各ファイルの先頭のコメントにあります。
 
-`examples/invalid/` には、JSON Schema が見ない規則を破るファイルも 1 つあります。JSON Schema はこのファイルを受け入れ、アプリの検査（`src/check.ts`）がその 1 つの規則で拒否しなければなりません。
+`examples/invalid/` には、JSON Schema が見ない規則を破るファイルもあります。JSON Schema はこれらのファイルを受け入れ、アプリの検査（`src/check.ts`）が、それぞれ 1 つの規則で拒否しなければなりません。
 
 | ファイル | 破る規則 | 壊した場所 |
 |---|---|---|
 | `esuna-caregiver-missing.yaml` | ルート画面からたどり着ける画面に、介助者メニューへの入口（`builtin` の `caregiver-menu`）が 1 つ以上ある（仕様 9.6） | 画面 `caregiver-confirm` の 5 番の `caregiver-menu` のパネルを `{ pos: 5, type: empty }` にした（ほかは `examples/esuna-minimal.yaml` と同じ） |
+| `esuna-bbs-duplicate-board.yaml` | 1 つの `bbs` のパネルの中で、板の `id` が重ならない（仕様 6.4） | 画面 `news-hub` の 6 番の `bbs` のパネルに、1 つ目と同じ `id` の板を足した（ほかは `examples/esuna-minimal.yaml` と同じ） |
 
 CI は、main への push と、pull request のたびに、次のことを検査します。
 
 - JSON Schema 自体が、JSON Schema の決まり（メタスキーマ）に合うこと。
 - `examples/` のファイルが、全部 JSON Schema に合うこと。
-- `examples/invalid/` にファイルがあり、上の 1 つ目の表のファイルはどれも JSON Schema に拒否され、そのエラーが表の 1 つの規則のものだけであること。2 つ目の表のファイルは JSON Schema に受け入れられること（`scripts/check-invalid-examples.py`）。
+- `examples/invalid/` にファイルがあり、上の 1 つ目の表のファイルはどれも JSON Schema に拒否され、そのエラーが表の 1 つの規則のものだけであること。2 つ目の表のファイルはどれも JSON Schema に受け入れられること（`scripts/check-invalid-examples.py`）。
 - `src/` と `test/` の書き方（Prettier）、型（`tsc`）、テスト（`npm test`。`examples/` の正しい例は検査を通り、壊した例は上の表の規則のエラーになることも含む）。
 - `dist/` が、`src/` からビルドし直したものと同じであること（`src/` を直したら、`npm run build` で `dist/` も作り直してコミットする）。
 
@@ -129,7 +131,26 @@ import 'masumel/editor.css'
 />
 ```
 
-`builtin` を足せるアプリは、`addableTypes` に `builtin` を入れ、選べる機能を `builtins={[{ name: 'read-time', label: '今の時刻を読む' }]}` のように渡します（仕様 11.1 の「足せる種類」）。
+`builtin` を足せるアプリは、`addableTypes` に `builtin` を入れ、選べる機能を `builtins={[{ name: 'read-time', label: '今の時刻を読む' }]}` のように渡します（仕様 11.1 の「足せる種類」）。掲示板（`bbs`）を足せるアプリは、`addableTypes` に `bbs` を入れ、アプリが知っている板を `bbsBoards={[{ id: 'github-9731ab06', name: '雑談' }]}` のように渡します（仕様 11.1 の「掲示板の板」）。
+
+### 掲示板を読む部品（`masumel`）
+
+掲示板（仕様 6.4）の投稿を読む関数です。両アプリが同じものを使います。読むだけで、書く・消すは扱いません。通信の失敗（つながらない・時間切れ・板がまだ無い・形が違う）は、どれも例外にせず、結果の値で返します。
+
+```js
+import { readBbs, speakableBbsText, STANDARD_BBS_BOARDS } from 'masumel'
+
+const result = await readBbs('github-9731ab06', { limit: 5, signal })
+if (result.status === 'ok') {
+  // result.posts は新しい順。読み上げるときは speakableBbsText(post.message, 'ja')
+} else if (result.status === 'missing') {
+  // 板がまだ作られていない。「まだ投稿がありません」などと出す
+} else {
+  // result.reason は offline・timeout・http・format・aborted。「いまは読めません」などと出す
+}
+```
+
+`bbsBoardId(url)` は、板の鍵の URL から Nostalgic BBS の公開 ID を求めます（仕様 6.4）。`STANDARD_BBS_BOARDS` は、両アプリの標準ツリーに書く板です。
 
 vitest で部品を使うテストを書くときは、アプリの `package.json` の `dependencies` に masumel があれば、vite-plugin-solid が JSX を変換します。
 
