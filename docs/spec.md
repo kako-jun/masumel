@@ -587,7 +587,7 @@ Rules:
 
 Besides moving to a new device, panel definition files are given to family members or other users, or written by an AI agent for a user. The app imports such a file on the data tab of the caregiver menu. The flow is the same in both apps.
 
-1. When a file is chosen, the app runs the checks in section 10. If there is an error, the app keeps the current panel definition and shows all the result messages. A file for the other app (a different `app`) is stopped first, and the app says which app the file is for.
+1. When a file is chosen, the app runs the checks in section 10. If there is an error, the app keeps the current panel definition and shows the result messages. When there are many result messages, the app may show only the first ones and say how many more there are. A file for the other app (a different `app`) is stopped first, and the app says which app the file is for.
 2. If there is no error, the app asks for confirmation before replacing anything. The confirmation says:
    - The file's name and who made it (`title` and `author` in `meta`, only when written).
    - Which language's panels are replaced (`locale`).

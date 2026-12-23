@@ -67,3 +67,5 @@ jobs:
           done
           grep -q 'docs/spec.ja.html"' _site/index.html
           grep -q 'schema/masumel-1.schema.json"' _site/docs/spec.ja.html
+          grep -q '<html lang="ja"' _site/docs/spec.ja.html || { echo "docs/spec.ja.html should be lang=ja"; exit 1; }
+          grep -q '<html lang="en"' _site/docs/spec.html || { echo "docs/spec.html should be lang=en"; exit 1; }

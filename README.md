@@ -25,7 +25,9 @@ The specification, the JSON Schema and the example files can be read at URLs on 
 | JSON Schema (also its `$id`) | <https://kako-jun.github.io/masumel/schema/masumel-1.schema.json> |
 | Examples | <https://kako-jun.github.io/masumel/examples/libra-minimal.yaml>, <https://kako-jun.github.io/masumel/examples/esuna-minimal.yaml> |
 
-GitHub Pages builds the public page with its standard Jekyll from the root of this repository's main branch. Only `index.md` (the entrance), `docs/`, `schema/`, `examples/` and `LICENSE` are published; `_config.yml` leaves out everything else.
+GitHub Pages builds the public page with its standard Jekyll from the root of this repository's main branch. Only `index.md` (the entrance), `docs/`, `schema/`, `examples/` and `LICENSE` are published; `_config.yml` leaves out everything else. The page language is `ja`; only the English translation of the specification (`docs/spec.md`) is `en` (the `defaults` in `_config.yml` and `_layouts/default.html`, a copy of the theme's default layout).
+
+The public page appears only after the repository owner enables GitHub Pages (Settings → Pages → "Deploy from a branch", branch `main`, folder `/ (root)`).
 
 ## Contents
 
@@ -40,7 +42,7 @@ GitHub Pages builds the public page with its standard Jekyll from the root of th
 | [src/](./src/) | The checks (section 10 of the specification), the YAML writer, the editing functions, the functions for the confirmation before importing (`src/summary.ts`, `src/base.ts`, spec 11.2) and the parts that read and write the message board (`src/bbs.ts`, spec 6.4, 6.5) and the characters of the letter board (`src/letters.ts`, spec 6.6) (TypeScript), and the editor parts (`src/editor/`, Solid) |
 | [dist/](./dist/) | JavaScript and type declarations built from `src/` (`npm run build`). Apps do not build when they install this as a git dependency, so it is committed |
 | [test/](./test/) | Tests of `src/` (vitest) |
-| [index.md](./index.md), [_config.yml](./_config.yml) | The entrance of the public page and the settings that build it (see "Public page" above) |
+| [index.md](./index.md), [_config.yml](./_config.yml), [_layouts/default.html](./_layouts/default.html) | The entrance of the public page and the settings and layout that build it (see "Public page" above) |
 
 Each file in `examples/invalid/` listed in the table below breaks exactly one rule of the JSON Schema. The rules below restate rows of the table in section 10.4 of the specification for each app.
 
@@ -69,7 +71,7 @@ CI checks the following on every push to main and every pull request:
 - `examples/invalid/` has files, each of them is rejected by the JSON Schema, and the only error is the one rule in the first table above; the files in the second table are accepted by the JSON Schema (`scripts/check-invalid-examples.py`).
 - The formatting (Prettier), types (`tsc`) and tests (`npm test`, which also checks that the valid examples pass the checks and the broken ones fail for the rule in the tables above) of `src/` and `test/`.
 - `dist/` is the same as a fresh build of `src/` (after changing `src/`, run `npm run build` and commit `dist/` too).
-- The public page builds with the same Jekyll as GitHub Pages, has the specification, the JSON Schema and the examples, and has no code or tests.
+- The public page builds with the same Jekyll as GitHub Pages, has the specification, the JSON Schema and the examples, and has no code or tests. The Japanese specification page has language `ja` and the English one has language `en`.
 
 The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
 

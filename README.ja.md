@@ -25,7 +25,9 @@
 | JSON Schema（`$id` もこの URL） | <https://kako-jun.github.io/masumel/schema/masumel-1.schema.json> |
 | 例 | <https://kako-jun.github.io/masumel/examples/libra-minimal.yaml>・<https://kako-jun.github.io/masumel/examples/esuna-minimal.yaml> |
 
-公開ページは、GitHub Pages の標準の Jekyll が、このリポジトリの main のルートから組み立てます。載せるのは `index.md`（入口）・`docs/`・`schema/`・`examples/`・`LICENSE` だけで、ほかは `_config.yml` で外しています。
+公開ページは、GitHub Pages の標準の Jekyll が、このリポジトリの main のルートから組み立てます。載せるのは `index.md`（入口）・`docs/`・`schema/`・`examples/`・`LICENSE` だけで、ほかは `_config.yml` で外しています。ページの言語は `ja` で、英語訳の仕様（`docs/spec.md`）だけを `en` にしています（`_config.yml` の `defaults` と、テーマの default のレイアウトを写した `_layouts/default.html`）。
+
+公開ページが出るのは、リポジトリの持ち主が GitHub Pages を有効にしてからです（Settings → Pages で「Deploy from a branch」を選び、ブランチ `main`、フォルダ `/ (root)` にする）。
 
 ## 中身
 
@@ -40,7 +42,7 @@
 | [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数・取り込む前の確認の関数（`src/summary.ts`・`src/base.ts`。仕様 11.2）と、掲示板を読む部品・書く部品（`src/bbs.ts`。仕様 6.4・6.5）と文字盤の文字の並び（`src/letters.ts`。仕様 6.6）（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
 | [dist/](./dist/) | `src/` から作った JavaScript と型の宣言（`npm run build`）。アプリは git の依存として取り込むときにビルドしないので、リポジトリに入れる |
 | [test/](./test/) | `src/` のテスト（vitest） |
-| [index.md](./index.md)・[_config.yml](./_config.yml) | 公開ページの入口と、公開ページの組み立ての設定（上の「公開ページ」） |
+| [index.md](./index.md)・[_config.yml](./_config.yml)・[_layouts/default.html](./_layouts/default.html) | 公開ページの入口と、公開ページの組み立ての設定とレイアウト（上の「公開ページ」） |
 
 次の表の `examples/invalid/` のファイルは、どれも JSON Schema の規則を 1 つだけ破ります。どの規則を破るかは次のとおりです（仕様 10.4 の表の行を、アプリごとに言い換えて書きます）。
 
@@ -69,7 +71,7 @@ CI は、main への push と、pull request のたびに、次のことを検�
 - `examples/invalid/` にファイルがあり、上の 1 つ目の表のファイルはどれも JSON Schema に拒否され、そのエラーが表の 1 つの規則のものだけであること。2 つ目の表のファイルはどれも JSON Schema に受け入れられること（`scripts/check-invalid-examples.py`）。
 - `src/` と `test/` の書き方（Prettier）、型（`tsc`）、テスト（`npm test`。`examples/` の正しい例は検査を通り、壊した例は上の表の規則のエラーになることも含む）。
 - `dist/` が、`src/` からビルドし直したものと同じであること（`src/` を直したら、`npm run build` で `dist/` も作り直してコミットする）。
-- 公開ページを GitHub Pages と同じ Jekyll で組み立てられ、仕様・JSON Schema・例が載り、コードとテストが載らないこと。
+- 公開ページを GitHub Pages と同じ Jekyll で組み立てられ、仕様・JSON Schema・例が載り、コードとテストが載らないこと。日本語の仕様のページの言語が `ja`、英語訳の仕様のページの言語が `en` であること。
 
 JSON Schema は構造を検査します。Schema で表せない規則（`to` の行き先の画面がファイルにあること、など）はアプリが検査します。一覧は仕様の 10 章にあります。
 
