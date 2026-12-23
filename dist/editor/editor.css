@@ -60,6 +60,7 @@
 .mm-savebar,
 .mm-view,
 .mm-additions,
+.mm-unreachable,
 .mm-reset,
 .mm-twostep {
   display: flex;
@@ -68,6 +69,7 @@
   min-width: 0;
 }
 
+.mm-unreachable,
 .mm-reset {
   border-top: 1px solid var(--mm-border, currentColor);
   padding-top: var(--mm-gap);

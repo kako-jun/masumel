@@ -102,6 +102,16 @@ describe('checkMasumel: esuna', () => {
         detail: { value: pos, min: 2, max: 7 },
       })
     }
+    // 番号が整数でないときも、画面の種別で置ける番号の範囲を言う(M は 2〜7、MAIN は 1〜7)
+    for (const [screen, min] of [
+      [1, 2],
+      [0, 1],
+    ] as const) {
+      const doc = valid()
+      ;(doc.screens[screen].panels[0] as { pos?: unknown }).pos = 'x'
+      const found = checkMasumel(doc, OPTIONS).errors.find((e) => e.code === 'posValue')
+      expect(found, String(screen)).toMatchObject({ detail: { value: 'x', min, max: 7 } })
+    }
     const dup = valid()
     dup.screens[1].panels[1].pos = 2
     expect(checkMasumel(dup, OPTIONS).errors).toContainEqual(

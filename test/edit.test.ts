@@ -12,8 +12,12 @@ import {
   newPhraseId,
   newScreenId,
   panelKey,
+  canRemovePanel,
+  isOlderBase,
   removePanel,
+  removeUnreachableScreens,
   removedScreenCount,
+  unreachableScreens,
   resetScreen,
   screenOutline,
   standardAdditions,
@@ -129,9 +133,40 @@ describe('libra(並び順)', () => {
     const doc = libra()
     const panel = findScreen(doc, 'reply')!.panels[2]
     expect(removedScreenCount(doc, panel)).toBe(1)
-    const next = removePanel(doc, 'reply', 2)
+    const next = removePanel(doc, 'reply', 2)!
     expect(labels(next, 'reply')).toEqual(['続けて', '待って'])
     expect(findScreen(next, 'replyMore')).toBeUndefined()
+  })
+
+  it('消せないパネルは、そのものも、下の画面へ進むパネルを消していっしょに消すこともできない', () => {
+    const doc = libra()
+    // 返事の「続けて」は消せない
+    expect(canRemovePanel(doc, 'reply', 0, locked)).toBe(false)
+    expect(removePanel(doc, 'reply', 0, locked)).toBeNull()
+    // ホーム › 返事 は、行き先の画面に消せないパネルがあるので消せない
+    expect(canRemovePanel(doc, 'home', 0, locked)).toBe(false)
+    expect(removePanel(doc, 'home', 0, locked)).toBeNull()
+    // 下の下の画面に消せないパネルがあっても消せない
+    const deep = (_s: string, p: PanelDef) => p.type === 'phrase' && p.id === 'thanks'
+    expect(canRemovePanel(doc, 'home', 0, deep)).toBe(false)
+    expect(canRemovePanel(doc, 'reply', 2, deep)).toBe(false)
+    // 消せないパネルが無ければ消せる
+    expect(canRemovePanel(doc, 'home', 1, locked)).toBe(true)
+    expect(labels(removePanel(doc, 'home', 1, locked)!, 'home')).toEqual(['返事'])
+    expect(canRemovePanel(doc, 'reply', 9, locked)).toBe(false)
+  })
+
+  it('たどれない画面を一覧にして、中のパネルごと消せる', () => {
+    const doc = libra()
+    doc.screens.push({ id: 'lost', title: '迷子', panels: [] })
+    expect(unreachableScreens(doc).map((s) => s.id)).toEqual(['lost'])
+    const next = removeUnreachableScreens(doc)
+    expect(next.screens.map((s) => s.id)).toEqual(['home', 'reply', 'replyMore', 'requests'])
+    expect(unreachableScreens(next)).toEqual([])
+    expect(removeUnreachableScreens(next)).toBe(next)
+    // ルートが無いときは、全部をたどれないとはしない
+    const noRoot = { ...doc, screens: doc.screens.filter((s) => s.id !== 'home') }
+    expect(unreachableScreens(noRoot)).toEqual([])
   })
 
   it('足す: 置ける数(ホーム 4・ほか 6)まで。入れる位置を選べる', () => {
@@ -173,7 +208,7 @@ describe('libra(並び順)', () => {
     expect(changePanelType(doc, 'reply', 2, 'phrase')).toBeNull()
     const keyboard = changePanelType(doc, 'reply', 1, 'keyboard')!
     expect(findScreen(keyboard, 'reply')!.panels[1]).toEqual({ type: 'keyboard', label: '待って' })
-    const emptied = removePanel(doc, 'replyMore', 0)
+    const emptied = removePanel(doc, 'replyMore', 0)!
     const phrase = changePanelType(emptied, 'reply', 2, 'phrase')!
     expect(findScreen(phrase, 'reply')!.panels[2]).toMatchObject({
       type: 'phrase',
@@ -197,7 +232,7 @@ describe('libra(並び順)', () => {
 describe('esuna(マスの番号)', () => {
   it('消すとマスは空きマスになる。足すと選んだマスに置く', () => {
     const doc = esuna()
-    const removed = removePanel(doc, 'main', 1)
+    const removed = removePanel(doc, 'main', 1)!
     expect(labels(removed, 'main')).toEqual(['設定', '(2)', '(3)'])
     expect(freePositions(removed, 'main')).toEqual([2, 3, 4, 5, 6, 7])
     const added = addPanel(
@@ -243,13 +278,22 @@ describe('esuna(マスの番号)', () => {
 describe('標準に戻す・標準に増えたパネル', () => {
   it('画面を標準に戻す: 下の画面のうち無いものは標準から足し、たどれなくなった画面は消す', () => {
     const standard = libra()
-    let doc = removePanel(libra(), 'reply', 2)
+    let doc = removePanel(libra(), 'reply', 2)!
     const made = makePanel(doc, 'reply', 'screen', '足した画面')
     doc = addPanel(doc, 'reply', made.panel, undefined, made.screen)!.doc
     const reset = resetScreen(doc, standard, 'reply')
     expect(labels(reset, 'reply')).toEqual(['続けて', '待って', 'その他'])
     expect(findScreen(reset, 'replyMore')).toEqual(findScreen(standard, 'replyMore'))
     expect(findScreen(reset, 'screen-1')).toBeUndefined()
+  })
+
+  it('base が標準より古いか: 同じ名前で版が小さいときだけ', () => {
+    expect(isOlderBase('libra-standard/1', 'libra-standard/3')).toBe(true)
+    expect(isOlderBase('libra-standard/3', 'libra-standard/3')).toBe(false)
+    expect(isOlderBase('libra-standard/4', 'libra-standard/3')).toBe(false)
+    expect(isOlderBase('libra-standard/10', 'libra-standard/9')).toBe(false)
+    expect(isOlderBase('esuna-standard/1', 'libra-standard/3')).toBe(false)
+    expect(isOlderBase('libra-standard/x', 'libra-standard/3')).toBe(false)
   })
 
   it('同じパネルとみなす鍵: 定型文は画面と id、下の画面は行き先、文字盤とパターンは画面と種類、builtin は名前', () => {
@@ -271,7 +315,7 @@ describe('標準に戻す・標準に増えたパネル', () => {
       label: '水',
       text: '水がほしいです。',
     })
-    const doc = removePanel(libra(), 'reply', 2)
+    const doc = removePanel(libra(), 'reply', 2)!
     const list = standardAdditions(doc, standard)
     expect(list.map((a) => [a.key, a.screenId, a.screens])).toEqual([
       ['screen:replyMore', 'reply', 1],

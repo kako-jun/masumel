@@ -15,7 +15,10 @@ export type MasumelIssueCode = 'notObject' | 'format' | 'app' | 'appMismatch' | 
  | 'posValue'
 /** esuna: 同じ画面で同じマスの番号を 2 回使っている。detail.pos */
  | 'duplicatePos' | 'iconPattern' | 'askValue' | 'builtinName' | 'tooManyPanels' | 'tooManyCells' | 'noRoot'
-/** esuna: ルート画面(種別 MAIN)が 2 つ以上ある */
+/**
+ * esuna だけ: ルート画面(種別 MAIN)が、違う id で 2 つ以上ある。libra のルートは id が home の画面なので、
+ * home が 2 つあっても duplicateScreen だけを返し、これは返さない
+ */
  | 'multipleRoots' | 'targetMissing'
 /** screen パネルの行き先が、中身をアプリが作る画面(builtin)の名前 */
  | 'appScreenTarget' | 'rootTargeted' | 'multipleParents' | 'unreachable' | 'duplicatePhraseId' | 'reservedBuiltin' | 'iconUnknown'

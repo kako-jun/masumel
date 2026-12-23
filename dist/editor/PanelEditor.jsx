@@ -7,9 +7,9 @@
 // 操作の流れ: ① 画面の一覧から画面を選ぶ → ② 画面のパネルが並び順に出る → ③ パネルを選んで直す・動かす・消す
 // → ④ 空きマスに新しいパネルを足す → ⑤ 保存。1 つの画面で 1 つのことだけをさせる(狭い画面のため)。
 // 直したものは下書きに持ち、「保存」で検査を通ったときだけ保存する(守れない変更は保存しない)。
-import { For, Show, createEffect, createMemo, createSignal, on } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, } from 'solid-js';
 import { isRootScreen, layoutOf, panelCapacity, positionsOf } from '../apps.js';
-import { addPanel, addStandardPanel, canMovePanel, changePanelType, findScreen, fixedPositions, freePositions, makePanel, movePanel, orderedPanels, removePanel, removedScreenCount, resetScreen, sameDoc, screenOutline, setScreenTitle, standardAdditions, subtreeHasPanels, updatePanel, } from '../edit.js';
+import { addPanel, addStandardPanel, canMovePanel, canRemovePanel, changePanelType, findScreen, fixedPositions, freePositions, isOlderBase, makePanel, movePanel, orderedPanels, removePanel, removeUnreachableScreens, removedScreenCount, resetScreen, sameDoc, screenOutline, setScreenTitle, standardAdditions, subtreeHasPanels, unreachableScreens, updatePanel, } from '../edit.js';
 import { editorMessages } from './messages.js';
 const DEFAULT_ADDABLE = ['phrase', 'screen'];
 export function PanelEditor(props) {
@@ -206,7 +206,7 @@ function ScreensView(props) {
       <ul class="mm-screen-list">
         <For each={props.outline}>
           {(item) => (<li class="mm-screen-item" style={{ '--mm-depth': String(item.depth) }}>
-              <button type="button" class="mm-row-button mm-screen-button" aria-label={item.path.length === 0 ? item.screen.title : item.path.join(' › ')} onClick={() => props.onOpen(item.screen.id)}>
+              <button type="button" class="mm-row-button mm-screen-button" aria-label={props.m.screenButton(item.path.length === 0 ? item.screen.title : item.path.join(' › '), props.m.panelCount(count(item.screen), panelCapacity(props.app, item.screen)))} onClick={() => props.onOpen(item.screen.id)}>
                 <span class="mm-row-label">
                   {item.path.length === 0 ? item.screen.title : item.path[item.path.length - 1]}
                 </span>
@@ -218,7 +218,16 @@ function ScreensView(props) {
         </For>
       </ul>
 
-      <Show when={props.doc.base !== props.standard.base}>
+      {/* 取り込んだファイルにある、どの画面からも進めない画面は、パネルの画面に出ないので消せるようにする */}
+      <Show when={unreachableScreens(props.doc).length}>
+        {(n) => (<div class="mm-unreachable">
+            <p class="mm-note">{props.m.unreachableNote(n())}</p>
+            <TwoStep m={props.m} label={props.m.removeUnreachable} confirmLabel={props.m.removeUnreachableConfirm} warning={props.m.removeUnreachableWarning(n())} class="mm-remove-unreachable" onConfirm={() => props.onEdit(removeUnreachableScreens(props.doc))}/>
+          </div>)}
+      </Show>
+
+      {/* 標準ツリーより古い base のときだけ出す(新しい・読めない base を「確かめた」で古くしないため) */}
+      <Show when={isOlderBase(props.doc.base, props.standard.base)}>
         <Additions m={props.m} doc={props.doc} standard={props.standard} pathOf={props.pathOf} onEdit={props.onEdit} insertIndex={props.insertIndex}/>
       </Show>
 
@@ -252,7 +261,7 @@ function Additions(props) {
                   <span class="mm-note">{props.m.additionScreens(addition.screens)}</span>
                 </Show>
                 <Show when={tryAdd(addition)} fallback={<span class="mm-note">{props.m.additionFull}</span>}>
-                  {(next) => (<button type="button" class="mm-button mm-add-addition" onClick={() => props.onEdit(next())}>
+                  {(next) => (<button type="button" class="mm-button mm-add-addition" aria-label={props.m.addAdditionFor(props.m.additionItem(props.pathOf(addition.screenId), addition.panel.type === 'empty' ? '' : addition.panel.label))} onClick={() => props.onEdit(next())}>
                       {props.m.addAddition}
                     </button>)}
                 </Show>
@@ -294,6 +303,22 @@ function ScreenView(props) {
     const rows = () => rowsOf(props.app, props.doc, props.screen, props.fixedLabels);
     const free = () => freePositions(props.doc, props.screen.id);
     const isLocked = (screenId, panel) => props.locked(screenId, panel);
+    let listEl;
+    /**
+     * 前へ・後ろへで動かすと行を作り直すので、動かしたパネルの行の同じボタンへキーボードの位置を戻す。
+     * 端に着いて同じボタンが押せなくなったら、反対のボタン、それも押せなければパネルのボタンへ
+     */
+    const focusMoved = (index, delta) => queueMicrotask(() => {
+        const row = listEl?.querySelector(`[data-panel-index="${index}"]`);
+        if (!row)
+            return;
+        const same = delta < 0 ? '.mm-move-up' : '.mm-move-down';
+        const other = delta < 0 ? '.mm-move-down' : '.mm-move-up';
+        const target = [same, other, '.mm-panel-button']
+            .map((sel) => row.querySelector(sel))
+            .find((b) => b !== null && !b.disabled);
+        target?.focus();
+    });
     const position = (row, n) => layoutOf(props.app) === 'pos' && 'pos' in row && row.pos !== undefined
         ? props.m.cellNumber(row.pos)
         : row.kind === 'panel' && row.panel.pos !== undefined
@@ -311,12 +336,12 @@ function ScreenView(props) {
         <input type="text" class="mm-input mm-screen-title" value={props.screen.title} maxLength={props.limits?.title ?? props.limits?.label} onInput={(e) => props.onEdit(setScreenTitle(props.doc, props.screen.id, e.currentTarget.value))}/>
       </label>
       <Show when={props.note}>{(note) => <p class="mm-note">{note()}</p>}</Show>
-      <IssueList kind="error" issues={props.issues.errors} describe={props.describe}/>
-      <IssueList kind="warn" issues={props.issues.warnings} describe={props.describe}/>
+      <IssueList title={props.m.errorsTitle} kind="error" issues={props.issues.errors} describe={props.describe}/>
+      <IssueList title={props.m.warningsTitle} kind="warn" issues={props.issues.warnings} describe={props.describe}/>
 
-      <ol class="mm-panel-list">
+      <ol class="mm-panel-list" ref={listEl}>
         <For each={rows()}>
-          {(row, n) => (<li class="mm-panel-row" classList={{
+          {(row, n) => (<li data-panel-index={row.kind === 'panel' ? row.index : undefined} class="mm-panel-row" classList={{
                 'mm-fixed': row.kind === 'fixed',
                 'mm-free': row.kind === 'free',
                 'mm-locked': row.kind === 'panel' && props.locked(props.screen.id, row.panel),
@@ -336,7 +361,7 @@ function ScreenView(props) {
                   </button>)}
               </Show>
               <Show when={row.kind === 'panel' && row}>
-                {(r) => (<PanelRow m={props.m} doc={props.doc} screenId={props.screen.id} panel={r().panel} index={r().index} locked={props.locked(props.screen.id, r().panel)} isLocked={isLocked} onOpen={() => r().panel.type === 'empty' && layoutOf(props.app) === 'pos'
+                {(r) => (<PanelRow m={props.m} doc={props.doc} screenId={props.screen.id} panel={r().panel} index={r().index} locked={props.locked(props.screen.id, r().panel)} movable={!(r().panel.type === 'empty' && layoutOf(props.app) === 'pos')} isLocked={isLocked} onMoved={focusMoved} onOpen={() => r().panel.type === 'empty' && layoutOf(props.app) === 'pos'
                     ? props.onAdd(r().panel.pos)
                     : props.onOpenPanel(r().index)} onOpenScreen={props.onOpenScreen} onEdit={props.onEdit}/>)}
               </Show>
@@ -365,7 +390,11 @@ function ScreenView(props) {
 }
 function PanelRow(props) {
     const label = () => (props.panel.type === 'empty' ? props.m.emptyCell : props.panel.label);
-    const move = (delta) => props.onEdit(movePanel(props.doc, props.screenId, props.index, delta, props.isLocked).doc);
+    const move = (delta) => {
+        const moved = movePanel(props.doc, props.screenId, props.index, delta, props.isLocked);
+        props.onEdit(moved.doc);
+        props.onMoved(moved.index, delta);
+    };
     return (<>
       <button type="button" class="mm-row-button mm-panel-button" onClick={() => props.onOpen()} disabled={props.locked}>
         <span class="mm-row-label">{label() || '—'}</span>
@@ -383,12 +412,14 @@ function PanelRow(props) {
       </button>
       <Show when={!props.locked}>
         <span class="mm-row-actions">
-          <button type="button" class="mm-icon-button mm-move-up" aria-label={`${label()} ${props.m.moveUp}`} title={props.m.moveUp} disabled={!canMovePanel(props.doc, props.screenId, props.index, -1, props.isLocked)} onClick={() => move(-1)}>
-            ↑
-          </button>
-          <button type="button" class="mm-icon-button mm-move-down" aria-label={`${label()} ${props.m.moveDown}`} title={props.m.moveDown} disabled={!canMovePanel(props.doc, props.screenId, props.index, 1, props.isLocked)} onClick={() => move(1)}>
-            ↓
-          </button>
+          <Show when={props.movable}>
+            <button type="button" class="mm-icon-button mm-move-up" aria-label={`${label()} ${props.m.moveUp}`} title={props.m.moveUp} disabled={!canMovePanel(props.doc, props.screenId, props.index, -1, props.isLocked)} onClick={() => move(-1)}>
+              ↑
+            </button>
+            <button type="button" class="mm-icon-button mm-move-down" aria-label={`${label()} ${props.m.moveDown}`} title={props.m.moveDown} disabled={!canMovePanel(props.doc, props.screenId, props.index, 1, props.isLocked)} onClick={() => move(1)}>
+              ↓
+            </button>
+          </Show>
           <Show when={props.panel.type === 'screen' && props.panel}>
             {(p) => (<button type="button" class="mm-button mm-open-screen" aria-label={`${p().label} ${props.m.open}`} onClick={() => props.onOpenScreen(p().to)}>
                 {props.m.open}
@@ -461,8 +492,11 @@ function PanelView(props) {
     const position = () => props.panel.pos !== undefined
         ? props.m.cellNumber(props.panel.pos)
         : props.m.orderNumber(props.index + 1);
-    const fieldId = `mm-panel-${Math.random().toString(36).slice(2)}`;
+    const fieldId = `mm-panel-${createUniqueId()}`;
     const removed = () => removedScreenCount(props.doc, props.panel);
+    const removable = () => canRemovePanel(props.doc, props.screen.id, props.index, props.isLocked);
+    const labelMissing = () => props.panel.type !== 'empty' && props.panel.label.trim() === '';
+    const textMissing = () => phrase()?.text.trim() === '';
     return (<div class="mm-view mm-panel">
       <button type="button" class="mm-button mm-back" onClick={() => props.onBack()}>
         {props.m.backToPanels(props.screen.title)}
@@ -492,26 +526,39 @@ function PanelView(props) {
           </Show>
         </fieldset>
 
+        {/* 誤りの文は label の外に置き、aria-describedby で入力欄に結ぶ(読み上げ名を長くしないため) */}
         <Show when={props.panel.type !== 'empty'}>
-          <label class="mm-field">
-            <span class="mm-field-name">{props.m.labelField}</span>
-            <span class="mm-hint">{props.m.labelHint}</span>
-            <input type="text" class="mm-input mm-label" value={props.panel.type === 'empty' ? '' : props.panel.label} maxLength={props.limits?.label} onInput={(e) => setLabel(e.currentTarget.value)}/>
-            <Show when={props.panel.type !== 'empty' && props.panel.label.trim() === ''}>
-              <span class="mm-field-problem">{props.m.labelMissing}</span>
+          <div class="mm-field">
+            <label class="mm-field-name" for={`${fieldId}-label`}>
+              {props.m.labelField}
+            </label>
+            <span class="mm-hint" id={`${fieldId}-label-hint`}>
+              {props.m.labelHint}
+            </span>
+            <input type="text" id={`${fieldId}-label`} class="mm-input mm-label" value={props.panel.type === 'empty' ? '' : props.panel.label} maxLength={props.limits?.label} aria-describedby={labelMissing()
+            ? `${fieldId}-label-hint ${fieldId}-label-problem`
+            : `${fieldId}-label-hint`} aria-invalid={labelMissing() ? 'true' : undefined} onInput={(e) => setLabel(e.currentTarget.value)}/>
+            <Show when={labelMissing()}>
+              <span class="mm-field-problem" id={`${fieldId}-label-problem`}>
+                {props.m.labelMissing}
+              </span>
             </Show>
-          </label>
+          </div>
         </Show>
 
         <Show when={phrase()}>
           {(p) => (<>
-              <label class="mm-field">
-                <span class="mm-field-name">{props.m.textField}</span>
-                <input type="text" class="mm-input mm-text" value={p().text} maxLength={props.limits?.text} onInput={(e) => update({ ...p(), text: e.currentTarget.value })}/>
-                <Show when={p().text.trim() === ''}>
-                  <span class="mm-field-problem">{props.m.textMissing}</span>
+              <div class="mm-field">
+                <label class="mm-field-name" for={`${fieldId}-text`}>
+                  {props.m.textField}
+                </label>
+                <input type="text" id={`${fieldId}-text`} class="mm-input mm-text" value={p().text} maxLength={props.limits?.text} aria-describedby={textMissing() ? `${fieldId}-text-problem` : undefined} aria-invalid={textMissing() ? 'true' : undefined} onInput={(e) => update({ ...p(), text: e.currentTarget.value })}/>
+                <Show when={textMissing()}>
+                  <span class="mm-field-problem" id={`${fieldId}-text-problem`}>
+                    {props.m.textMissing}
+                  </span>
                 </Show>
-              </label>
+              </div>
               <Show when={props.urgent}>
                 <label class="mm-choice mm-urgent-field">
                   <input type="checkbox" class="mm-urgent-toggle" checked={p().urgent === true} onChange={(e) => {
@@ -558,8 +605,8 @@ function PanelView(props) {
             {note}
           </p>)}
       </For>
-      <IssueList kind="error" issues={props.issues.errors} describe={props.describe}/>
-      <IssueList kind="warn" issues={props.issues.warnings} describe={props.describe}/>
+      <IssueList title={props.m.errorsTitle} kind="error" issues={props.issues.errors} describe={props.describe}/>
+      <IssueList title={props.m.warningsTitle} kind="warn" issues={props.issues.warnings} describe={props.describe}/>
 
       <Show when={props.panel.type === 'screen' && props.panel}>
         {(p) => (<div class="mm-actions">
@@ -578,11 +625,16 @@ function PanelView(props) {
             {props.m.moveDown}
           </button>
         </div>
-        <Show when={props.panel.type !== 'empty' || layoutOf(props.app) === 'order'}>
+        <Show when={!removable()}>
+          <p class="mm-note mm-remove-locked">{props.m.removeLockedScreen}</p>
+        </Show>
+        <Show when={removable() && (props.panel.type !== 'empty' || layoutOf(props.app) === 'order')}>
           <div class="mm-reset">
             <TwoStep m={props.m} label={props.m.remove} confirmLabel={props.m.removeConfirm} warning={removed() > 0 ? props.m.removeWarningScreens(removed()) : props.m.removeWarning} class="mm-remove" onConfirm={() => {
             // 消すとこの画面(パネル 1 つ)は無くなるので、先に戻り先へ移ってから消す
-            const next = removePanel(props.doc, props.screen.id, props.index);
+            const next = removePanel(props.doc, props.screen.id, props.index, props.isLocked);
+            if (!next)
+                return;
             props.onRemoved();
             props.onEdit(next);
         }}/>

@@ -23,6 +23,13 @@ export interface EditorMessages {
   screensLead: string
   /** 画面の一覧の 1 行の、パネルの数(n 個、上限 max 個) */
   panelCount: (n: number, max: number) => string
+  /** 画面の一覧の 1 行の読み上げ名(道順と、パネルの数) */
+  screenButton: (path: string, count: string) => string
+  /** どの画面からも進めない画面があるときの説明 */
+  unreachableNote: (n: number) => string
+  removeUnreachable: string
+  removeUnreachableWarning: (n: number) => string
+  removeUnreachableConfirm: string
   resetAll: string
   resetAllWarning: string
   resetAllConfirm: string
@@ -69,12 +76,16 @@ export interface EditorMessages {
   removeWarning: string
   removeWarningScreens: (n: number) => string
   removeConfirm: string
+  /** 下の画面へ進むパネルを、行き先かその下に変えられないパネルがあるので消せないとき */
+  removeLockedScreen: string
   additionsTitle: string
   additionsLead: (base: string, standard: string) => string
   additionsNone: string
   additionItem: (path: string, label: string) => string
   additionScreens: (n: number) => string
   addAddition: string
+  /** 「足す」の読み上げ名(どこに何を足すか) */
+  addAdditionFor: (item: string) => string
   additionFull: string
   additionsDone: string
 }
@@ -96,8 +107,15 @@ const ja: EditorMessages = {
   errorsTitle: '保存できない理由',
   warningsTitle: '注意（このまま保存できます）',
   screensTitle: '画面の一覧',
-  screensLead: '直したい画面を選んでください。字下げは、ホームからの階層です。',
+  screensLead: '直したい画面を選んでください。字下げは、いちばん上の画面からの階層です。',
   panelCount: (n, max) => `パネル ${n} / ${max}`,
+  screenButton: (path, count) => `${path}（${count}）`,
+  unreachableNote: (n) =>
+    `どの画面からも進めない画面が ${n} 個あります。パネルの画面には出ません。`,
+  removeUnreachable: '使われていない画面を消す',
+  removeUnreachableWarning: (n) =>
+    `どの画面からも進めない画面（${n} 個）を、中のパネルごと消します。よければもう一度押してください。`,
+  removeUnreachableConfirm: 'もう一度押すと使われていない画面を消す',
   resetAll: '全部の画面を標準に戻す',
   resetAllWarning:
     'この言語の全部の画面が、アプリの標準のパネルに戻ります。足した言葉や画面も消えます。戻すと、すぐに保存します。元に戻せません。よければもう一度押してください。',
@@ -160,13 +178,16 @@ const ja: EditorMessages = {
   removeWarningScreens: (n) =>
     `このパネルを消すと、行き先の画面と、行き先の下にある画面（全部で ${n} 個）も、中のパネルごと消えます。よければもう一度押してください。`,
   removeConfirm: 'もう一度押すと消す',
+  removeLockedScreen:
+    '行き先の画面か、行き先の下にある画面に、変えられないパネルがあるので、このパネルは消せません。',
   additionsTitle: '標準に増えたパネル',
   additionsLead: (base, standard) =>
-    `このパネルは、アプリの標準のパネルの古い版（${base}）から作られています。今の標準（${standard}）に増えたパネルを、選んで足せます。`,
+    `このパネルは、アプリの標準のパネルの古い版（${base}）から作られています。今の標準（${standard}）に増えたパネルを、選んで足せます。足し終えたら「確かめた」を押してください。この一覧が閉じます。`,
   additionsNone: '足せるパネルはありません。',
   additionItem: (path, label) => `${path} に「${label}」`,
   additionScreens: (n) => `中の画面 ${n} 個もいっしょに足します。`,
   addAddition: '足す',
+  addAdditionFor: (item) => `${item}を足す`,
   additionFull: '画面がいっぱいなので足せません。',
   additionsDone: '確かめた（一覧を閉じる）',
 }
@@ -187,8 +208,17 @@ const en: EditorMessages = {
   errorsTitle: 'Why it cannot be saved',
   warningsTitle: 'Notes (it can be saved as it is)',
   screensTitle: 'Screens',
-  screensLead: 'Choose the screen to fix. The indent shows how deep it is under Home.',
+  screensLead: 'Choose the screen to fix. The indent shows how deep it is under the top screen.',
   panelCount: (n, max) => `Panels ${n} / ${max}`,
+  screenButton: (path, count) => `${path} (${count})`,
+  unreachableNote: (n) =>
+    n === 1
+      ? '1 screen cannot be reached from any screen. It does not appear on the panel screens.'
+      : `${n} screens cannot be reached from any screen. They do not appear on the panel screens.`,
+  removeUnreachable: 'Remove unused screens',
+  removeUnreachableWarning: (n) =>
+    `The screens that cannot be reached (${n}) are removed with their panels. If that is OK, press again.`,
+  removeUnreachableConfirm: 'Press again to remove unused screens',
   resetAll: 'Reset all screens to standard',
   resetAllWarning:
     'Every screen in this language goes back to the standard panels of the app. Added words and screens are removed too. It is saved right away and cannot be undone. If that is OK, press again.',
@@ -251,14 +281,17 @@ const en: EditorMessages = {
   removeWarningScreens: (n) =>
     `Removing this panel also removes the screen it goes to and the screens under it (${n} in all), with their panels. If that is OK, press again.`,
   removeConfirm: 'Press again to remove',
+  removeLockedScreen:
+    'This panel cannot be removed, because the screen it goes to, or a screen under it, has a panel that cannot be changed.',
   additionsTitle: 'Panels added to the standard',
   additionsLead: (base, standard) =>
-    `These panels were made from an older version of the standard panels (${base}). You can choose and add panels that the current standard (${standard}) has added.`,
+    `These panels were made from an older version of the standard panels (${base}). You can choose and add panels that the current standard (${standard}) has added. When you are done, press "Checked" to close this list.`,
   additionsNone: 'There are no panels to add.',
   additionItem: (path, label) => `"${label}" on ${path}`,
   additionScreens: (n) =>
     n === 1 ? 'Its screen is added too.' : `Its ${n} screens are added too.`,
   addAddition: 'Add',
+  addAdditionFor: (item) => `Add ${item}`,
   additionFull: 'The screen is full, so it cannot be added.',
   additionsDone: 'Checked (close the list)',
 }

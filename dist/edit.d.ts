@@ -28,11 +28,27 @@ export declare function setScreenTitle(doc: MasumelDoc, screenId: string, title:
  * 下の画面へ進むパネルの行き先は変えない(行き先の画面を消さないため)
  */
 export declare function updatePanel(doc: MasumelDoc, screenId: string, index: number, panel: PanelDef): MasumelDoc;
+/** 画面とその下の画面に、消せないパネル(isLocked)があるか */
+export declare function subtreeHasLocked(doc: MasumelDoc, screenId: string, isLocked?: LockedPanel): boolean;
+/**
+ * 画面の index 番目のパネルを消せるか。消せないパネル(isLocked)は消せない。
+ * 下の画面へ進むパネルは、行き先の画面かその下の画面に消せないパネルがあれば消せない
+ * (消すと、消せないパネルもいっしょに消えるため)
+ */
+export declare function canRemovePanel(doc: MasumelDoc, screenId: string, index: number, isLocked?: LockedPanel): boolean;
 /**
  * 画面の index 番目のパネルを消す。esuna では、マスを空きマス(empty)にする。
- * 下の画面へ進むパネルを消すと、その下の画面も全部消える
+ * 下の画面へ進むパネルを消すと、その下の画面も全部消える。
+ * 消せないとき(canRemovePanel が false のとき)は null
  */
-export declare function removePanel(doc: MasumelDoc, screenId: string, index: number): MasumelDoc;
+export declare function removePanel(doc: MasumelDoc, screenId: string, index: number, isLocked?: LockedPanel): MasumelDoc | null;
+/**
+ * ルートからたどれない画面(パネルの画面に出ない画面)。取り込んだファイルにあることがある。
+ * ルートが無いときは空(全部を「たどれない」としない)
+ */
+export declare function unreachableScreens(doc: MasumelDoc): ScreenDef[];
+/** ルートからたどれない画面を、中のパネルごと消す */
+export declare function removeUnreachableScreens(doc: MasumelDoc): MasumelDoc;
 /** 下の画面へ進むパネルを消すと、いっしょに消える画面の数(行き先の画面とその下) */
 export declare function removedScreenCount(doc: MasumelDoc, panel: PanelDef): number;
 /**
@@ -113,6 +129,11 @@ export declare function standardAdditions(doc: MasumelDoc, standard: MasumelDoc)
  * esuna は標準ツリーと同じマスが空いていればそこ、空いていなければ空いている最初のマス)。置けなければ null
  */
 export declare function addStandardPanel(doc: MasumelDoc, standard: MasumelDoc, addition: StandardAddition, at?: number): MasumelDoc | null;
+/**
+ * パネル定義の base が、標準ツリーの base と同じ名前で、版が古いか(仕様 §12.2 の「標準に増えたパネル」を
+ * 出すとき)。版が同じ・新しい・読めないときは false(base を古くしないため)
+ */
+export declare function isOlderBase(base: string, standardBase: string): boolean;
 /** 2 つのパネル定義が同じか */
 export declare function sameDoc(a: MasumelDoc, b: MasumelDoc): boolean;
 /** esuna の固定マスの番号(画面の種別ごと)。libra は固定マスを並びの先頭に置くので番号を持たない */

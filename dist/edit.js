@@ -95,23 +95,61 @@ export function updatePanel(doc, screenId, index, panel) {
     panels[index] = pos !== undefined ? { ...panel, pos } : panel;
     return withScreen(doc, { ...screen, panels });
 }
+/** 画面とその下の画面に、消せないパネル(isLocked)があるか */
+export function subtreeHasLocked(doc, screenId, isLocked) {
+    if (!isLocked)
+        return false;
+    return subtreeIds(doc, screenId).some((id) => (findScreen(doc, id)?.panels ?? []).some((p) => isLocked(id, p)));
+}
 /**
- * 画面の index 番目のパネルを消す。esuna では、マスを空きマス(empty)にする。
- * 下の画面へ進むパネルを消すと、その下の画面も全部消える
+ * 画面の index 番目のパネルを消せるか。消せないパネル(isLocked)は消せない。
+ * 下の画面へ進むパネルは、行き先の画面かその下の画面に消せないパネルがあれば消せない
+ * (消すと、消せないパネルもいっしょに消えるため)
  */
-export function removePanel(doc, screenId, index) {
+export function canRemovePanel(doc, screenId, index, isLocked) {
     const screen = findScreen(doc, screenId);
     if (!screen)
-        return doc;
+        return false;
+    const target = orderedPanels(doc, screen)[index];
+    if (!target)
+        return false;
+    if (isLocked?.(screenId, target))
+        return false;
+    return !(target.type === 'screen' && subtreeHasLocked(doc, target.to, isLocked));
+}
+/**
+ * 画面の index 番目のパネルを消す。esuna では、マスを空きマス(empty)にする。
+ * 下の画面へ進むパネルを消すと、その下の画面も全部消える。
+ * 消せないとき(canRemovePanel が false のとき)は null
+ */
+export function removePanel(doc, screenId, index, isLocked) {
+    if (!canRemovePanel(doc, screenId, index, isLocked))
+        return null;
+    const screen = findScreen(doc, screenId);
     const panels = [...orderedPanels(doc, screen)];
     const target = panels[index];
-    if (!target)
-        return doc;
     if (layoutOf(appOf(doc)) === 'pos')
         panels[index] = { pos: target.pos, type: 'empty' };
     else
         panels.splice(index, 1);
     return pruneDetached(doc, withScreen(doc, { ...screen, panels }));
+}
+/**
+ * ルートからたどれない画面(パネルの画面に出ない画面)。取り込んだファイルにあることがある。
+ * ルートが無いときは空(全部を「たどれない」としない)
+ */
+export function unreachableScreens(doc) {
+    if (rootScreenId(doc) === undefined)
+        return [];
+    const reached = reachableIds(doc);
+    return doc.screens.filter((s) => !reached.has(s.id));
+}
+/** ルートからたどれない画面を、中のパネルごと消す */
+export function removeUnreachableScreens(doc) {
+    const unreachable = new Set(unreachableScreens(doc).map((s) => s.id));
+    if (unreachable.size === 0)
+        return doc;
+    return { ...doc, screens: doc.screens.filter((s) => !unreachable.has(s.id)) };
 }
 /** 下の画面へ進むパネルを消すと、いっしょに消える画面の数(行き先の画面とその下) */
 export function removedScreenCount(doc, panel) {
@@ -410,6 +448,20 @@ export function addStandardPanel(doc, standard, addition, at) {
         }
     }
     return next;
+}
+/** 標準ツリーの名前と版(例 libra-standard/3)を、名前と版の番号に分ける。形が違えば null */
+function parseBase(base) {
+    const match = /^([a-z]+-standard)\/([1-9][0-9]*)$/.exec(base);
+    return match ? { name: match[1], version: Number(match[2]) } : null;
+}
+/**
+ * パネル定義の base が、標準ツリーの base と同じ名前で、版が古いか(仕様 §12.2 の「標準に増えたパネル」を
+ * 出すとき)。版が同じ・新しい・読めないときは false(base を古くしないため)
+ */
+export function isOlderBase(base, standardBase) {
+    const a = parseBase(base);
+    const b = parseBase(standardBase);
+    return a !== null && b !== null && a.name === b.name && a.version < b.version;
 }
 /** 2 つのパネル定義が同じか */
 export function sameDoc(a, b) {

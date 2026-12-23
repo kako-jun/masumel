@@ -472,7 +472,7 @@ Both apps put an editor that looks and works the same in their caregiver menu. T
 
 The flow:
 
-1. Choose the screen to fix from the list of screens. The list is the tree followed from the root screen through `screen` panels, indented by depth under Home.
+1. Choose the screen to fix from the list of screens. The list is the tree followed from the root screen through `screen` panels, indented by depth under the root screen.
 2. The panels of the chosen screen appear in the order of their positions: in libra, the fixed cells and then the panels in order; in esuna, cells 1 to 9. Fixed cells are shown in grey and cannot be pressed.
 3. Choose a panel to change its name, sentence or kind; move it forward or back (libra swaps it with the next panel, esuna with the cell of the next number); or remove it (in esuna the cell becomes an empty cell).
 4. Add a new panel to a screen with room. In esuna, choose an empty cell and the panel goes there.
@@ -480,14 +480,15 @@ The flow:
 
 Rules:
 
-- **Panels that cannot be changed.** In the file they stay ordinary panels with no mark. The app decides which panels cannot be changed; the editor shows them in grey like the fixed cells, and they cannot be changed, moved or removed (example: "Continue", "Stop" and "Change" on libra's reply screen). Other panels are not swapped with them either.
+- **Panels that cannot be changed.** In the file they stay ordinary panels with no mark. The app decides which panels cannot be changed; the editor shows them in grey like the fixed cells, and they cannot be changed, moved or removed (example: "Continue", "Stop" and "Change" on libra's reply screen). Other panels are not swapped with them either. Such a panel cannot be removed directly, and it cannot be removed together with a screen either: a `screen` panel cannot be removed when the screen it goes to, or a screen under that screen, has a panel that cannot be changed. The editor does not show "Remove" for such a `screen` panel and says why it cannot be removed (example: "Reply" on libra's Home cannot be removed, because the reply screen has "Continue", "Stop" and "Change").
 - **The red flag (libra's `urgent`).** A switch appears when a phrase is opened. The editor is only in the caregiver menu, so only caregivers can set or clear it (8.2).
 - **Kinds that can be added.** The app decides. libra can add `phrase`, `screen`, `keyboard` and `pattern`, and cannot add `builtin` (many `builtin` names overlap in role with fixed cells or other entries; 8.3). Adding a `screen` panel also makes the empty screen it goes to (with an id that does not clash, such as `screen-1`). A new `phrase` gets an id such as `custom-1` that does not clash with the phrases on that screen.
 - **What removing removes.** Removing a `screen` panel also removes the screen it goes to and the screens under that screen. Before removing, the editor says how many screens go with it.
 - **Changing the kind.** The name stays. A `screen` panel whose screen has panels cannot change its kind (remove the panels of that screen first).
 - **Pictures (`icon`).** Changing the name of a panel with a picture removes the picture (the picture would no longer match the words).
 - **Reset to standard.** There are two: "Reset this screen to standard" for each screen, and "Reset all screens to standard". Resetting a screen makes its panels the same as in the standard tree, adds from the standard tree the screens it goes to that are not in the file, and removes screens that can no longer be reached. Resetting all removes the saved panel definition and opens the standard tree.
-- **Panels added to the standard.** When the file's `base` differs from the current standard tree, a list appears under the list of screens (12.2).
+- **Panels added to the standard.** When the file's `base` has the same name as the current standard tree and an older version, a list appears under the list of screens (12.2). When the version is the same, newer or cannot be read, the list does not appear (so that "Checked" never makes `base` older).
+- **Unused screens.** Screens that cannot be reached from the root screen (an imported file may have them) do not appear on the panel screens (a warning in section 10). The editor says how many there are, and "Remove unused screens" removes them with their panels.
 
 ## 12. Versions
 

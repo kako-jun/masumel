@@ -211,6 +211,14 @@ describe('checkMasumel: エラー(ファイル全体を読み込まない)', () 
     expect(codes(checkMasumel(twice, OPTIONS).errors)).toContain('multipleParents')
   })
 
+  it('ホーム(home)の画面が 2 つあるときは、画面の id の重なりだけを返す(ルートを 2 つと数えない)', () => {
+    const doc = valid()
+    screensOf(doc).push({ id: 'home', title: 'ホーム 2', panels: [] })
+    const found = codes(checkMasumel(doc, OPTIONS).errors)
+    expect(found).toContain('duplicateScreen')
+    expect(found).not.toContain('multipleRoots')
+  })
+
   it('アプリが中身を作る画面の名前(緊急の詳細・緊急を解除など)は、画面の id にも行き先にも使えない', () => {
     for (const name of LIBRA_BUILTIN_NAMES) {
       // 画面の id にした画面へ進むパネルがあっても、緊急の手順を通らずにその画面へは進めない

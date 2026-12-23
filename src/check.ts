@@ -17,10 +17,9 @@ import {
   positionsOf,
   reservedNames,
   unsupportedTypes,
-  LIBRA_CELLS,
   LIBRA_FIXED_CELLS,
-  ESUNA_CELLS,
   ESUNA_FIXED_POSITIONS,
+  ESUNA_POSITIONS,
 } from './apps.js'
 import {
   ESUNA_KINDS,
@@ -106,7 +105,10 @@ export type MasumelIssueCode =
   | 'tooManyPanels'
   | 'tooManyCells'
   | 'noRoot'
-  /** esuna: ルート画面(種別 MAIN)が 2 つ以上ある */
+  /**
+   * esuna だけ: ルート画面(種別 MAIN)が、違う id で 2 つ以上ある。libra のルートは id が home の画面なので、
+   * home が 2 つあっても duplicateScreen だけを返し、これは返さない
+   */
   | 'multipleRoots'
   | 'targetMissing'
   /** screen パネルの行き先が、中身をアプリが作る画面(builtin)の名前 */
@@ -313,9 +315,10 @@ export function checkMasumel(data: unknown, options: MasumelCheckOptions): Masum
         screenOk = false
       } else {
         kind = raw.kind as EsunaKind
-        if (kind === 'MAIN' && id !== undefined) rootIds.push(id)
+        if (kind === 'MAIN' && id !== undefined && !rootIds.includes(id)) rootIds.push(id)
       }
-    } else if (id !== undefined && isRootScreen(app, { id })) {
+    } else if (id !== undefined && isRootScreen(app, { id }) && !rootIds.includes(id)) {
+      // 同じ id の画面が 2 つあるときは duplicateScreen だけを返す(ルートを 2 つと数えない)
       rootIds.push(id)
     }
     if (raw.panels === undefined) {
@@ -332,7 +335,7 @@ export function checkMasumel(data: unknown, options: MasumelCheckOptions): Masum
     const positions = positionsOf({ kind: kind ?? 'M' })
     ;(raw.panels as unknown[]).forEach((p, j) => {
       const at = { screen: where, panel: j + 1 }
-      const panel = checkPanel(p, at, errors, warnings, options)
+      const panel = checkPanel(p, at, errors, warnings, options, kind)
       if (!panel) {
         screenOk = false
         return
@@ -483,6 +486,8 @@ function checkPanel(
   errors: MasumelIssue[],
   warnings: MasumelIssue[],
   options: MasumelCheckOptions,
+  /** esuna: 画面の種別(読めたときだけ)。マスの番号の範囲に使う */
+  kind?: EsunaKind,
 ): PanelDef | null {
   const app = options.app
   const pos = isPlainObject(raw) && Number.isInteger(raw.pos) ? (raw.pos as number) : undefined
@@ -525,7 +530,18 @@ function checkPanel(
     }
   }
   if (app === 'esuna' && raw.pos !== undefined && !Number.isInteger(raw.pos)) {
-    errors.push({ ...at, code: 'posValue', detail: { value: String(raw.pos), min: 1, max: 7 } })
+    // 種別が読めないときは、どちらかの種別で置ける番号の範囲(1〜7)を言う
+    const positions = kind !== undefined ? positionsOf({ kind }) : ESUNA_POSITIONS.MAIN
+    errors.push({
+      ...at,
+      code: 'posValue',
+      detail: {
+        value: String(raw.pos),
+        min: positions[0],
+        max: positions[positions.length - 1],
+        ...(kind !== undefined ? { kind } : {}),
+      },
+    })
     ok = false
   }
   if (!ok) return null

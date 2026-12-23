@@ -20,6 +20,13 @@ export interface EditorMessages {
     screensLead: string;
     /** 画面の一覧の 1 行の、パネルの数(n 個、上限 max 個) */
     panelCount: (n: number, max: number) => string;
+    /** 画面の一覧の 1 行の読み上げ名(道順と、パネルの数) */
+    screenButton: (path: string, count: string) => string;
+    /** どの画面からも進めない画面があるときの説明 */
+    unreachableNote: (n: number) => string;
+    removeUnreachable: string;
+    removeUnreachableWarning: (n: number) => string;
+    removeUnreachableConfirm: string;
     resetAll: string;
     resetAllWarning: string;
     resetAllConfirm: string;
@@ -66,12 +73,16 @@ export interface EditorMessages {
     removeWarning: string;
     removeWarningScreens: (n: number) => string;
     removeConfirm: string;
+    /** 下の画面へ進むパネルを、行き先かその下に変えられないパネルがあるので消せないとき */
+    removeLockedScreen: string;
     additionsTitle: string;
     additionsLead: (base: string, standard: string) => string;
     additionsNone: string;
     additionItem: (path: string, label: string) => string;
     additionScreens: (n: number) => string;
     addAddition: string;
+    /** 「足す」の読み上げ名(どこに何を足すか) */
+    addAdditionFor: (item: string) => string;
     additionFull: string;
     additionsDone: string;
 }

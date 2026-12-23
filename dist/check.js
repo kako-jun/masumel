@@ -9,7 +9,7 @@
 // 結果は文ではなく「どこで・何が」(MasumelIssue)で返す。読める文にするのはアプリの役目
 // (仕様 10.3。アプリの言葉と言語で言うため)。
 // 別のアプリのファイルは、最初に止める(appMismatch)。
-import { isRootScreen, askNames, builtinNames, panelCapacity, positionsOf, reservedNames, unsupportedTypes, LIBRA_FIXED_CELLS, ESUNA_FIXED_POSITIONS, } from './apps.js';
+import { isRootScreen, askNames, builtinNames, panelCapacity, positionsOf, reservedNames, unsupportedTypes, LIBRA_FIXED_CELLS, ESUNA_FIXED_POSITIONS, ESUNA_POSITIONS, } from './apps.js';
 import { ESUNA_KINDS, MASUMEL_APPS, MASUMEL_FORMAT, PANEL_TYPES, } from './types.js';
 export const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const ICON_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -188,11 +188,12 @@ export function checkMasumel(data, options) {
             }
             else {
                 kind = raw.kind;
-                if (kind === 'MAIN' && id !== undefined)
+                if (kind === 'MAIN' && id !== undefined && !rootIds.includes(id))
                     rootIds.push(id);
             }
         }
-        else if (id !== undefined && isRootScreen(app, { id })) {
+        else if (id !== undefined && isRootScreen(app, { id }) && !rootIds.includes(id)) {
+            // 同じ id の画面が 2 つあるときは duplicateScreen だけを返す(ルートを 2 つと数えない)
             rootIds.push(id);
         }
         if (raw.panels === undefined) {
@@ -209,7 +210,7 @@ export function checkMasumel(data, options) {
         const positions = positionsOf({ kind: kind ?? 'M' });
         raw.panels.forEach((p, j) => {
             const at = { screen: where, panel: j + 1 };
-            const panel = checkPanel(p, at, errors, warnings, options);
+            const panel = checkPanel(p, at, errors, warnings, options, kind);
             if (!panel) {
                 screenOk = false;
                 return;
@@ -353,7 +354,9 @@ export function checkMasumel(data, options) {
     return { doc, errors, warnings };
 }
 /** パネル 1 つの構造を検査する。通れば正規化したパネル、通らなければ null */
-function checkPanel(raw, where, errors, warnings, options) {
+function checkPanel(raw, where, errors, warnings, options, 
+/** esuna: 画面の種別(読めたときだけ)。マスの番号の範囲に使う */
+kind) {
     const app = options.app;
     const pos = isPlainObject(raw) && Number.isInteger(raw.pos) ? raw.pos : undefined;
     const at = { screen: where.screen, panel: where.panel, ...(pos !== undefined ? { pos } : {}) };
@@ -394,7 +397,18 @@ function checkPanel(raw, where, errors, warnings, options) {
         }
     }
     if (app === 'esuna' && raw.pos !== undefined && !Number.isInteger(raw.pos)) {
-        errors.push({ ...at, code: 'posValue', detail: { value: String(raw.pos), min: 1, max: 7 } });
+        // 種別が読めないときは、どちらかの種別で置ける番号の範囲(1〜7)を言う
+        const positions = kind !== undefined ? positionsOf({ kind }) : ESUNA_POSITIONS.MAIN;
+        errors.push({
+            ...at,
+            code: 'posValue',
+            detail: {
+                value: String(raw.pos),
+                min: positions[0],
+                max: positions[positions.length - 1],
+                ...(kind !== undefined ? { kind } : {}),
+            },
+        });
         ok = false;
     }
     if (!ok)
