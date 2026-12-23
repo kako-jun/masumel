@@ -23,7 +23,7 @@ libra draws its menu screens (the tree of screens) from a panel definition in th
 | [examples/](./examples/) | Small valid example files for libra and esuna |
 | [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject, and files that only the app's checks reject (see the tables below) |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected by the JSON Schema for the one rule it is meant to show (or, for a rule the JSON Schema does not check, that the JSON Schema accepts it) |
-| [src/](./src/) | The checks (section 10 of the specification), the YAML writer, the editing functions and the parts that read the message board (`src/bbs.ts`, spec 6.4) (TypeScript), and the editor parts (`src/editor/`, Solid) |
+| [src/](./src/) | The checks (section 10 of the specification), the YAML writer, the editing functions and the parts that read and write the message board (`src/bbs.ts`, spec 6.4, 6.5) and the characters of the letter board (`src/letters.ts`, spec 6.6) (TypeScript), and the editor parts (`src/editor/`, Solid) |
 | [dist/](./dist/) | JavaScript and type declarations built from `src/` (`npm run build`). Apps do not build when they install this as a git dependency, so it is committed |
 | [test/](./test/) | Tests of `src/` (vitest) |
 
@@ -133,9 +133,9 @@ import 'masumel/editor.css'
 
 An app that can add `builtin` puts `builtin` in `addableTypes` and passes the features that can be chosen, like `builtins={[{ name: 'read-time', label: 'Read the time' }]}` ("Kinds that can be added" in 11.1 of the spec). An app that can add the message board (`bbs`) puts `bbs` in `addableTypes` and passes the boards it knows, like `bbsBoards={[{ id: 'github-9731ab06', name: 'Chat' }]}` ("Boards of the message board" in 11.1 of the spec).
 
-### Parts that read the message board (`masumel`)
+### Parts that read and write the message board (`masumel`)
 
-Functions that read the posts of the message board (spec 6.4). Both apps use the same ones. They only read; they do not write or remove. Connection failures (no connection, time-out, the board does not exist yet, an unexpected answer) never throw; they come back as the result value.
+Functions that read and write the posts of the message board (spec 6.4, 6.5). Both apps use the same ones. They do not remove or edit posts. Connection failures (no connection, time-out, the board does not exist yet, an unexpected answer, posting too often) never throw; they come back as the result value.
 
 ```js
 import { readBbs, speakableBbsText, STANDARD_BBS_BOARDS } from 'masumel'
@@ -151,6 +151,21 @@ if (result.status === 'ok') {
 ```
 
 `bbsBoardId(url)` makes the Nostalgic BBS public id from a board's key URL (spec 6.4). `STANDARD_BBS_BOARDS` are the boards written in both apps' standard trees.
+
+```js
+import { postBbs } from 'masumel'
+
+// Call it only when the person chooses "Write". No author name is sent (spec 6.5)
+const posted = await postBbs('github-9731ab06', text, { signal })
+if (posted.status === 'ok') {
+  // Written. Open the screen that reads the posts again
+} else {
+  // posted.reason is empty, tooLong, missing, rateLimited (with posted.waitSeconds), rejected, offline, timeout, http, format or aborted.
+  // Keep the text so the person can choose again. On timeout it is not known whether the post arrived
+}
+```
+
+The characters of the letter board (`KANA_LETTER_ROWS`, `LATIN_LETTER_ROWS`, `letterRowsFor`) and `applyLetterVariant`, which changes the last character to a voiced, semi-voiced or small form, are shared parts of both apps too (spec 6.6).
 
 In vitest tests that use the parts, vite-plugin-solid transforms the JSX as long as masumel is in the app's `package.json` `dependencies`.
 

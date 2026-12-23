@@ -1,7 +1,7 @@
-// 掲示板(BBS)を読む部品(仕様 6.4)。esuna と libra が同じものを使う。
-// 板は Nostalgic BBS(https://api.nostalgic.llll-ll.com/bbs)にあり、公開 ID で読む(action=get)。
-// 読むだけで、書く・消すは扱わない(書くのは後の段で足す)。
-// 通信の失敗(つながらない・時間切れ・板がまだ無い・形が違う)は、どれも例外にせず結果の値で返す。
+// 掲示板(BBS)を読む部品と書く部品(仕様 6.4・6.5)。esuna と libra が同じものを使う。
+// 板は Nostalgic BBS(https://api.nostalgic.llll-ll.com/bbs)にあり、公開 ID で読み(action=get)、書く(action=post)。
+// 消す・直すは扱わない。
+// 通信の失敗(つながらない・時間切れ・板がまだ無い・形が違う・連投の制限)は、どれも例外にせず結果の値で返す。
 // アプリの本体(libra の緊急や伝達、esuna の読み上げ)を、掲示板の失敗で止めないため。
 /** Nostalgic BBS の API の場所 */
 export const NOSTALGIC_BBS_API = 'https://api.nostalgic.llll-ll.com/bbs';
@@ -9,7 +9,7 @@ export const NOSTALGIC_BBS_API = 'https://api.nostalgic.llll-ll.com/bbs';
 export const BBS_MESSAGE_MAX = 420;
 /** 投稿者の名前の上限(Nostalgic BBS の決まり) */
 export const BBS_AUTHOR_MAX = 20;
-/** 読むのを待つ時間の既定(ミリ秒)。過ぎたら止めて、時間切れとして返す */
+/** 読む・書くのを待つ時間の既定(ミリ秒)。過ぎたら止めて、時間切れとして返す */
 export const BBS_TIMEOUT_MS = 8000;
 /**
  * 両アプリの標準ツリーに書く板。今は「雑談」1 枚。板は両アプリで共通で、全員が同じ板を読む(設計 §4.5)。
@@ -244,4 +244,118 @@ export function speakableBbsText(message, locale) {
         .join(locale === 'ja' ? '' : ' ')
         .replace(/\s{2,}/g, ' ')
         .trim();
+}
+// ---- 書く(仕様 6.5) ----
+/**
+ * 本文の長さ。Nostalgic BBS と同じ数え方(JavaScript の文字列の長さ。UTF-16 の単位で、絵文字などは 2 つに数える)。
+ * 送る前の長さの確かめに使う(サーバーと数え方が違うと、送ってから断られるため)
+ */
+export function bbsMessageLength(message) {
+    return message.length;
+}
+/**
+ * 送る本文に整える。改行は \n にそろえ、前後の空白と改行を除く。
+ * 中の改行と空白はそのまま(読む側の speakableBbsText が、改行を文の区切りにする)
+ */
+export function normalizeBbsMessage(message) {
+    return message.replace(/\r\n?/g, '\n').trim();
+}
+/** 本文を送る前に確かめる。空なら 'empty'、BBS_MESSAGE_MAX を超えたら 'tooLong'、書けるなら null */
+export function bbsMessageProblem(message) {
+    const text = normalizeBbsMessage(message);
+    if (text === '')
+        return 'empty';
+    if (bbsMessageLength(text) > BBS_MESSAGE_MAX)
+        return 'tooLong';
+    return null;
+}
+/**
+ * 板に書く URL(action=post)。GET で送る。Nostalgic BBS は書くのも GET で受け、GET はどのページからも受ける
+ * (POST はサーバーの決めた場所のページからしか受けない)。投稿者の名前は、渡したときだけ付ける
+ * (付けなければ、サーバーの既定の名前 Anonymous になる)
+ */
+export function bbsPostUrl(boardId, message, author, api = NOSTALGIC_BBS_API) {
+    const params = new URLSearchParams({ action: 'post', id: boardId, message });
+    if (author !== undefined && author.trim() !== '')
+        params.set('author', clip(author.trim(), BBS_AUTHOR_MAX));
+    return `${api}?${params.toString()}`;
+}
+/** 429 の返事の error(例 'Please wait 7 seconds before posting again')から、待つ秒数を読む。読めなければ null */
+function waitSecondsOf(body) {
+    if (!isRecord(body) || typeof body.error !== 'string')
+        return null;
+    const found = /wait\s+(\d+)\s+second/i.exec(body.error);
+    if (!found)
+        return null;
+    const seconds = Number(found[1]);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+/**
+ * 板に書く。例外は投げず、結果の値で返す(BbsPostResult)。本文は normalizeBbsMessage で整えてから送り、
+ * 空か長すぎれば送らない。時間切れ(timeoutMs)か呼んだ側の信号で、通信を止める。
+ * 1 回呼ぶと 1 回だけ送る(自分で送り直さない。時間切れのとき、届いていれば 2 回書くことになるため)
+ */
+export async function postBbs(boardId, message, options = {}) {
+    const problem = bbsMessageProblem(message);
+    if (problem)
+        return { status: 'failed', reason: problem };
+    const doFetch = options.fetch ?? globalThis.fetch;
+    if (typeof doFetch !== 'function')
+        return { status: 'failed', reason: 'offline' };
+    if (options.signal?.aborted)
+        return { status: 'failed', reason: 'aborted' };
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, options.timeoutMs ?? BBS_TIMEOUT_MS);
+    const onAbort = () => controller.abort();
+    options.signal?.addEventListener('abort', onAbort);
+    const stopped = () => ({
+        status: 'failed',
+        reason: timedOut ? 'timeout' : 'aborted',
+    });
+    /** 返事の本文を JSON として読む。読めなければ undefined(止めたときは stopped を投げずに区別する) */
+    const readJson = async (response) => {
+        try {
+            return await response.json();
+        }
+        catch {
+            return undefined;
+        }
+    };
+    try {
+        let response;
+        try {
+            // ヘッダは足さない(足すと、ブラウザが先に問い合わせ(CORS の preflight)を送るため)。
+            // 書いた結果を、ブラウザや途中の機器にためさせない(no-store)
+            response = await doFetch(bbsPostUrl(boardId, normalizeBbsMessage(message), options.author, options.api), { signal: controller.signal, cache: 'no-store' });
+        }
+        catch {
+            return controller.signal.aborted ? stopped() : { status: 'failed', reason: 'offline' };
+        }
+        const body = await readJson(response);
+        if (controller.signal.aborted)
+            return stopped();
+        if (response.status === 404) {
+            return isBoardMissing(body)
+                ? { status: 'failed', reason: 'missing' }
+                : { status: 'failed', reason: 'http' };
+        }
+        if (response.status === 429) {
+            return { status: 'failed', reason: 'rateLimited', waitSeconds: waitSecondsOf(body) };
+        }
+        if (response.status === 400)
+            return { status: 'failed', reason: 'rejected' };
+        if (!response.ok)
+            return { status: 'failed', reason: 'http' };
+        return isRecord(body) && body.success === true
+            ? { status: 'ok' }
+            : { status: 'failed', reason: 'format' };
+    }
+    finally {
+        clearTimeout(timer);
+        options.signal?.removeEventListener('abort', onAbort);
+    }
 }
