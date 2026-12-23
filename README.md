@@ -22,6 +22,8 @@ Right now, esuna and libra write their standard trees in code. Drawing every scr
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema (draft 2020-12) |
 | [examples/](./examples/) | Small valid example files for libra and esuna |
 
+CI checks on every push and pull request that the schema is a valid JSON Schema and that every file in `examples/` passes it.
+
 The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
 
 ## How to use

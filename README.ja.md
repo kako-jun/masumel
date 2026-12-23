@@ -22,6 +22,8 @@
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema（draft 2020-12） |
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
 
+CI は、push と pull request のたびに、JSON Schema 自体が正しいことと、`examples/` のファイルが全部 JSON Schema に合うことを検査します。
+
 JSON Schema は構造を検査します。Schema で表せない規則（`to` の行き先の画面がファイルにあること、など）はアプリが検査します。一覧は仕様の 10 章にあります。
 
 ## 使い方
