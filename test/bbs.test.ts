@@ -293,6 +293,30 @@ describe('板を読む(readBbs・parseBbsResponse)', () => {
     })
   })
 
+  it('信号を見ない fetch でも、時間切れで待つのをやめる(読んでいる途中のまま止まらない)', async () => {
+    const deaf = fakeFetch(() => new Promise<Response>(() => {}))
+    expect(await readBbs('x-00000000', { fetch: deaf.f, timeoutMs: 5 })).toEqual({
+      status: 'failed',
+      reason: 'timeout',
+    })
+    const body = (status: number) =>
+      fakeFetch(() =>
+        Promise.resolve({
+          status,
+          ok: status === 200,
+          json: () => new Promise(() => {}),
+        } as Response),
+      )
+    expect(await readBbs('x-00000000', { fetch: body(200).f, timeoutMs: 5 })).toEqual({
+      status: 'failed',
+      reason: 'timeout',
+    })
+    expect(await readBbs('x-00000000', { fetch: body(404).f, timeoutMs: 5 })).toEqual({
+      status: 'failed',
+      reason: 'timeout',
+    })
+  })
+
   it('呼んだ側が止めたら aborted。止めてから呼んでも通信しない', async () => {
     const controller = new AbortController()
     const pending = readBbs('x-00000000', {

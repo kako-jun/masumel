@@ -23,7 +23,7 @@ libra は、メニューの画面（画面の木）をこの形式のパネル�
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
 | [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例と、アプリの検査だけが拒否する例（下の表） |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | `examples/invalid/` のファイルが、それぞれ決められた 1 つの規則だけで JSON Schema に拒否されること（JSON Schema が見ない規則のファイルは、JSON Schema が受け入れること）を確かめるスクリプト |
-| [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数と、掲示板を読む部品（`src/bbs.ts`。仕様 6.4）（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
+| [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数と、掲示板を読む部品・書く部品（`src/bbs.ts`。仕様 6.4・6.5）と文字盤の文字の並び（`src/letters.ts`。仕様 6.6）（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
 | [dist/](./dist/) | `src/` から作った JavaScript と型の宣言（`npm run build`）。アプリは git の依存として取り込むときにビルドしないので、リポジトリに入れる |
 | [test/](./test/) | `src/` のテスト（vitest） |
 
@@ -133,9 +133,9 @@ import 'masumel/editor.css'
 
 `builtin` を足せるアプリは、`addableTypes` に `builtin` を入れ、選べる機能を `builtins={[{ name: 'read-time', label: '今の時刻を読む' }]}` のように渡します（仕様 11.1 の「足せる種類」）。掲示板（`bbs`）を足せるアプリは、`addableTypes` に `bbs` を入れ、アプリが知っている板を `bbsBoards={[{ id: 'github-9731ab06', name: '雑談' }]}` のように渡します（仕様 11.1 の「掲示板の板」）。
 
-### 掲示板を読む部品（`masumel`）
+### 掲示板を読む部品・書く部品（`masumel`）
 
-掲示板（仕様 6.4）の投稿を読む関数です。両アプリが同じものを使います。読むだけで、書く・消すは扱いません。通信の失敗（つながらない・時間切れ・板がまだ無い・形が違う）は、どれも例外にせず、結果の値で返します。
+掲示板（仕様 6.4・6.5）の投稿を読む関数と書く関数です。両アプリが同じものを使います。消す・直すは扱いません。通信の失敗（つながらない・時間切れ・板がまだ無い・形が違う・続けて書きすぎた）は、どれも例外にせず、結果の値で返します。
 
 ```js
 import { readBbs, speakableBbsText, STANDARD_BBS_BOARDS } from 'masumel'
@@ -151,6 +151,21 @@ if (result.status === 'ok') {
 ```
 
 `bbsBoardId(url)` は、板の鍵の URL から Nostalgic BBS の公開 ID を求めます（仕様 6.4）。`STANDARD_BBS_BOARDS` は、両アプリの標準ツリーに書く板です。
+
+```js
+import { postBbs } from 'masumel'
+
+// 本人が「書き込む」を選んだときだけ呼ぶ。投稿者の名前は付けない(仕様 6.5)
+const posted = await postBbs('github-9731ab06', text, { signal })
+if (posted.status === 'ok') {
+  // 書けた。投稿を読む画面を開き直す
+} else {
+  // posted.reason は empty・tooLong・missing・rateLimited(posted.waitSeconds つき)・rejected・offline・timeout・http・format・aborted。
+  // 文は残して、もう一度選べるようにする。timeout は、届いたかどうか分からない
+}
+```
+
+文字盤の文字の並び（`KANA_LETTER_ROWS`・`LATIN_LETTER_ROWS`・`letterRowsFor`）と、最後の字を濁点・半濁点・小さい字に変える `applyLetterVariant` も、両アプリで共通の部品です（仕様 6.6）。
 
 vitest で部品を使うテストを書くときは、アプリの `package.json` の `dependencies` に masumel があれば、vite-plugin-solid が JSX を変換します。
 

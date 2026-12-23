@@ -157,7 +157,7 @@ Pressing it starts pattern composition. Pattern composition makes a sentence by 
 
 #### `bbs` (message board)
 
-Pressing it opens the message board. The app builds the contents of the screen that reads the posts (and of the screen that writes, which a later version adds). The file holds only this entry panel and the list of boards that can be read (6.4). Both libra and esuna can use it.
+Pressing it opens the message board. The app builds the contents of the screen that reads the posts and of the screens that write on the board (6.5). The file holds only this entry panel and the list of boards that can be read (6.4). The boards to write on are the boards of this list too. Both libra and esuna can use it.
 
 | Key | Required | Value | Meaning |
 |---|---|---|---|
@@ -209,7 +209,7 @@ A board has only the following keys. A key not in the table is an error.
 - **Only the board's owner creates a board.** The owner calls Nostalgic BBS's `create` with a token (password) only the owner knows. A panel definition holds neither the token nor the key URL; it holds only the public id.
 - **When a board does not exist yet or cannot be read.** When a board has not been created yet (the server answers 404 with `BBS not found` in the body's `error`), and when the connection fails, the app does not stop its main work (libra's emergency and conveying, esuna's reading aloud). The screen that reads the posts shows a calm sentence such as "No posts yet" or "Cannot read it now", and every other operation keeps working. A 404 that does not say the board is missing (a wrong API address, an answer from a device on the way, and so on) does not show that the board is missing, so it is treated as a failure to read.
 - **Parts for reading.** The function that reads posts (`readBbs`) and the function that turns a post into text that is easy to read aloud (`speakableBbsText`) are in this repository, and both apps use the same ones. `speakableBbsText` reads only the body (not the author's name or the time), turns ">>1" into "To 1.", turns ">>1-3" into "To 1 to 3.", turns URLs into "link", and skips lines that are pictures drawn with characters. A URL ends where the ASCII characters end, so Japanese text right after it is still read. Sentence marks at the end of a URL (`.` `,` `)` `!` `?` `:` `;` `'` `"` `]` `>`) are not part of the URL and are kept as they are. A `)` is part of the URL only when the URL has a matching `(` in it ("(https://example.com/a)." becomes "(link)."). A line made only of sentence marks, such as "！！！！" or "…………", is read, not skipped as a picture. Four or more of the same character in a row (such as "wwww") become three, but digits are never shortened (so "10000" and phone numbers stay the same). `readBbs` cuts a post's body to 420 characters and the author's name to 20 characters (the limits of Nostalgic BBS).
-- Today's apps only read boards. The screen to write will be added in a later version of the apps (the file format stays the same).
+- Writing on a board is described in 6.5 (the file format is the same as for reading only).
 
 The standard trees have the following one board (held by the `bbs` panel of both apps' standard trees).
 
@@ -218,6 +218,26 @@ The standard trees have the following one board (held by the `bbs` panel of both
 | 雑談 / Chat | `https://github.com/kako-jun/masumel/bbs/zatsudan` | `github-9731ab06` |
 
 The key URL is a name to tell the board apart, not a page to open (opening it in a browser does not show the board). It has no `#` so that, when the owner pastes the `create` URL into the browser's address bar as it is, nothing after a `#` is cut off.
+
+### 6.5 Writing on the message board
+
+Both apps can write text posts on a board of the message board opened from a `bbs` panel. The file format does not change. The boards that can be written on are the boards of the `bbs` panel (6.4).
+
+- **Text only.** Voice and pictures are not written.
+- **The person checks before sending.** The app shows the text to be written, lets the person check it by voice too, and sends it only when the person chooses "Write". The check is done once.
+- **A caution before the first post.** Before the first post on a device, the app reads aloud once the caution "Do not write the name of the hospital, the room or your real name". The device remembers that it was read, and it is not read again. The app may keep showing the same caution in the screen guidance.
+- **No author name is sent.** The author's name becomes the default name of Nostalgic BBS (`Anonymous`). The apps never make a screen that asks for a real name or any name.
+- **Length of the body.** 1 to 420 characters. The length is counted the same way as Nostalgic BBS (the length of a JavaScript string; emoji and the like count as two), after removing spaces and line breaks at both ends. An empty text or a text that is too long is not sent.
+- **How it is sent.** `action=post` is sent with GET (`id` and `message`). Nostalgic BBS accepts writing with GET too. GET is accepted from any page, while POST is accepted only from pages at places the server decides.
+- **When it fails.** Whether it cannot connect, times out, the board does not exist yet, the person wrote too often (the same person can post once in 10 seconds), or the body is refused, the app never stops its main work (libra's emergency and transmission, esuna's reading aloud). It tells the person calmly, keeps the written text, and lets the person choose "Write" again. On a timeout it is not known whether the server received the post, so the app says something like "It is not known whether it arrived. Read the board to check". The part never sends again by itself (if the first one arrived, the same post would appear twice).
+- **After writing.** The app opens the screen that reads the posts of that board, so that the new post can be seen.
+- **Parts for writing.** The function that writes (`postBbs`) and the functions that check the body (`bbsMessageProblem`, `normalizeBbsMessage`, `bbsMessageLength`) are in this repository, and both apps use the same ones. `postBbs` never throws and returns the result as a value: `ok` when written, otherwise the reason (`empty`, `tooLong`, `missing` (the board does not exist yet), `rateLimited` (with the number of seconds to wait the server gave), `rejected` (the body was refused), `offline`, `timeout`, `http` (another server error), `format` (the reply has another shape), `aborted` (the caller stopped it)). The default time to wait is 8 seconds. When the status code of the reply already decides the result (429, 400 and other errors), it returns that reason, not `timeout`, even if the body of the reply cannot be read in time (on a 429 whose number of seconds cannot be read, there are no seconds).
+
+### 6.6 Characters of the letter board
+
+The letter board is chosen in two steps, "row → character". The characters are the same in both apps: `KANA_LETTER_ROWS` in this repository (Japanese: 10 rows of the 46 basic kana and the long vowel mark "ー") and `LATIN_LETTER_ROWS` (English: 5 rows of A to Z). Each row has at most 6 characters (so that it fits in esuna's cells 2 to 7 and in the 6 cells of one libra screen).
+
+Voiced marks, semi-voiced marks and small kana are not placed in the rows. They are written with an operation that changes the last character entered (`applyLetterVariant`). Each press changes か→が→か, は→ば→ぱ→は, つ→っ→づ→つ, や→ゃ→や, あ→ぁ→あ. In English, upper case and lower case swap. Each app decides whether to put this operation on its letter board. Today only esuna's letter board has it (libra's letter board has only the basic kana).
 
 ## 7. Fixed cells and items the app inserts
 
@@ -294,7 +314,7 @@ The names in this table are used neither as screen ids in the file's `screens` n
 
 libra also has app-internal screens that cannot be entered from a file (the screen for the finished sentence, and the screen for choosing where to register it as a phrase). The finished-sentence screen opens after the letter board's "Done", and after the steps chosen in order in pattern composition. Their ids start with `@` (`@sentence`, `@sentenceRegister`). `@` is not a character allowed in a screen id ([5](#5-screens)), so they never clash with a file's screen ids or `to`. They are not `builtin` names either, so a file cannot have an entry to them.
 
-The screens of the message board also have ids starting with `@`: the screen to choose the board (`@bbsBoards`, only with two or more boards) and the screen that reads the posts (`@bbs`). Both are entered from a `bbs` panel. The screen that reads the posts shows up to 5 newest posts large; choosing one by scanning reads it aloud. Its last cell is "Read again".
+The screens of the message board also have ids starting with `@`: the screen to choose the board (`@bbsBoards`, only with two or more boards), the screen that reads the posts (`@bbs`), the screen to choose a phrase to write (`@bbsPhrases`) and the screen to check before writing (`@bbsWrite`). All are entered from a `bbs` panel (the screen to check before writing is also entered from "Write on the board" on the finished-sentence screen). The screen that reads the posts shows up to 4 newest posts large; choosing one by scanning reads it aloud. After them comes "Write a phrase", and the last cell is "Read again". The screen to choose a phrase to write keeps the usual screens followed from home; choosing a phrase makes it the text to write (a red phrase raises the emergency as usual). The screen to check before writing shows the text and "Write" (6.5).
 
 The ids of the steps of pattern composition also start with `@`. Pattern composition starts from a `pattern` panel, and the user chooses the steps What (`@patternWhat`), What to do (`@patternAction`) and How much (`@patternAmount`) in order. The steps When (`@patternWhen`) and Where (`@patternWhere`) open from "Add when" and "Add where" on the finished-sentence screen (`@sentence`) of pattern composition. These step screens can be entered only from inside the app. They are not `builtin` names, so a file cannot have a `builtin` entry to them.
 
@@ -336,7 +356,7 @@ Every esuna screen must have `kind`. A panel definition can contain the followin
 
 - The file contains exactly one screen of kind `MAIN`.
 - Screens of the kinds list (L), reading view (R), player (P, P2) and list of the user's own items (O) are screens whose contents the app builds. They are not written as screens in a panel definition; their entries are written as `builtin`.
-- The screen to choose a board of the message board (kind M, only with two or more boards, boards placed from cell 2 in order) and the screen that reads the posts (kind R, the same layout as the SNS posts screen) are also screens whose contents the app builds. Their entry is written as `bbs`. In the standard tree, cell 4 of "SNS" (`sns-hub`) has `{ pos: 4, type: bbs, label: 掲示板, boards: [{ id: github-9731ab06, name: 雑談 }] }` (a new destination goes to the smallest free number of the hub).
+- The screens of the message board are also screens whose contents the app builds. Their entry is written as `bbs`. Pressing a `bbs` panel first opens the "Message board" screen (kind M: 2 listen, 3 write). The screen to choose a board (kind M, only with two or more boards, boards placed from cell 2 in order) comes after listen or write. The screen that reads the posts is kind R (the same layout as the SNS posts screen). Writing uses the letter board (kind K: a screen to choose the row and a screen to choose the character; see esuna's docs "9-cell UI fixed layout rules"), and when it is done, the screen to check before writing (kind M: 4 read the text, 5 write) comes next (6.5). In the standard tree, cell 4 of "SNS" (`sns-hub`) has `{ pos: 4, type: bbs, label: 掲示板, boards: [{ id: github-9731ab06, name: 雑談 }] }` (a new destination goes to the smallest free number of the hub).
 
 ### 9.2 Positions
 
@@ -358,7 +378,7 @@ Every esuna screen must have `kind`. A panel definition can contain the followin
 
 - `urgent`: esuna has no emergency. Writing it is an error.
 - `ask`: esuna has no step before conveying. Writing it is an error.
-- `keyboard`: esuna has no letter board. Writing it is an error.
+- `keyboard`: esuna's letter board is only for writing on the message board, and it opens from "write" on the message board screen (9.1). An entry to the letter board cannot be written in the file. Writing it is an error.
 - `pattern`: esuna has no pattern composition. Writing it is an error.
 
 ### 9.4 builtin names
@@ -561,7 +581,7 @@ Rules:
 
 ### 12.2 Standard tree version (`base`)
 
-- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/4` and `esuna-standard/2`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen, `libra-standard/3` is `libra-standard/2` with the entry to pattern composition, `{ type: pattern, label: 文を作る }`, added at the end of "My words", `libra-standard/4` is `libra-standard/3` with the entry to the message board (`bbs`) added at the end of "My words", and `esuna-standard/2` is `esuna-standard/1` with the entry to the message board (`bbs`) added at cell 4 of "SNS"). When the contents of a standard tree change, its version goes up.
+- A standard tree has a name of the form `<app>-standard/<version>` (today `libra-standard/4` and `esuna-standard/3`; `libra-standard/2` is `libra-standard/1` with a "My words" screen (`myPhrases`) added to Home's "More" screen, `libra-standard/3` is `libra-standard/2` with the entry to pattern composition, `{ type: pattern, label: 文を作る }`, added at the end of "My words", `libra-standard/4` is `libra-standard/3` with the entry to the message board (`bbs`) added at the end of "My words", `esuna-standard/2` is `esuna-standard/1` with the entry to the message board (`bbs`) added at cell 4 of "SNS", and `esuna-standard/3` is `esuna-standard/2` with the help feature description changed to say that posts can also be written on the message board; its screens and panels are the same as `esuna-standard/2`). When the contents of a standard tree change, its version goes up.
 - A user file's `base` is the name and version of the standard tree at the time the user file was made.
 - When the app's standard tree is newer than a file's `base`, the app shows "panels added to the standard" in the caregiver menu, and lets the caregiver add the chosen panels to the file. The app never rewrites a user file on its own.
 - "Panels added to the standard" are panels that the current standard tree has and the user file does not. Whether two panels are the same panel is decided by this key:
@@ -579,7 +599,7 @@ Rules:
 
 ## 13. Planned additions
 
-The message board (`bbs`) has been added in a form where the file holds the entry panel and the list of boards (6.2, 6.4; masumel 1.3.0). The screen to write on the message board will be added in a later version of the apps. Adding it is not expected to change the file format.
+The message board (`bbs`) has been added in a form where the file holds the entry panel and the list of boards (6.2, 6.4; masumel 1.3.0). Writing on the message board has been added without changing the file format (6.5; masumel 1.4.0). Voice posts are not handled yet.
 
 Pattern composition (`pattern`) has been added in a form where the file holds only the entry panel (6.2). Whether the steps, options and sentence templates can be written in the file (so that caregivers can change the options) will be decided in a later version.
 
