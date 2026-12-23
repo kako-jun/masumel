@@ -8,9 +8,16 @@
 // → ④ 空きマスに新しいパネルを足す → ⑤ 保存。1 つの画面で 1 つのことだけをさせる(狭い画面のため)。
 // 直したものは下書きに持ち、「保存」で検査を通ったときだけ保存する(守れない変更は保存しない)。
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, } from 'solid-js';
-import { isRootScreen, layoutOf, panelCapacity, positionsOf } from '../apps.js';
+import { BBS_BOARDS, isRootScreen, layoutOf, panelCapacity, positionsOf } from '../apps.js';
 import { addPanel, addStandardPanel, canMovePanel, canRemovePanel, changePanelType, defaultBuiltinName, findScreen, fixedPositions, freePositions, isOlderBase, makePanel, movePanel, orderedPanels, removePanel, removeUnreachableScreens, removedScreenCount, resetScreen, sameDoc, screenOutline, setScreenTitle, standardAdditions, subtreeHasPanels, unreachableScreens, updatePanel, } from '../edit.js';
 import { editorMessages } from './messages.js';
+/**
+ * 新しい bbs パネルに入れる板。アプリが渡した板の先頭から、上限(BBS_BOARDS.max)までの写し。
+ * アプリが上限より多く渡しても、検査を通らないパネルを作らないため
+ */
+function firstBoards(boards) {
+    return boards.slice(0, BBS_BOARDS.max).map((board) => ({ ...board }));
+}
 const DEFAULT_ADDABLE = ['phrase', 'screen'];
 export function PanelEditor(props) {
     const m = () => ({ ...editorMessages(props.uiLocale), ...props.messages });
@@ -129,7 +136,7 @@ export function PanelEditor(props) {
                 const made = makePanel(current, screen.id, type, builtin?.label ?? '', {
                     ...(props.newPanelDefaults?.(screen.id, type) ?? {}),
                     ...(builtin ? { name: builtin.name } : {}),
-                    ...(type === 'bbs' ? { boards: [...(props.bbsBoards ?? [])] } : {}),
+                    ...(type === 'bbs' ? { boards: firstBoards(props.bbsBoards ?? []) } : {}),
                 });
                 const at = layout() === 'pos' ? v().at : props.insertIndex?.(screen, made.panel);
                 const added = addPanel(current, screen.id, made.panel, at, made.screen);
@@ -494,7 +501,7 @@ function PanelView(props) {
         const next = changePanelType(props.doc, props.screen.id, props.index, type, {
             ...(props.newPanelDefaults?.(props.screen.id, type) ?? {}),
             ...(builtin ? { name: builtin.name } : {}),
-            ...(type === 'bbs' ? { boards: [...props.bbsBoards] } : {}),
+            ...(type === 'bbs' ? { boards: firstBoards(props.bbsBoards) } : {}),
         });
         if (next)
             props.onEdit(next);
@@ -542,10 +549,14 @@ function PanelView(props) {
                 .map((board) => ({ board, label: board.name, on: false })),
         ];
     };
-    /** 板を入れる・外す。入れる板はいちばん後ろに足す。最後の 1 つは外さない */
+    /** 板が上限(BBS_BOARDS.max)まであるか。あれば、ほかの板は入れられない */
+    const boardsFull = () => (bbs()?.boards.length ?? 0) >= BBS_BOARDS.max;
+    /** 板を入れる・外す。入れる板はいちばん後ろに足す。最後の 1 つは外さず、上限を超えては入れない */
     const toggleBoard = (board, on) => {
         const current = bbs();
         if (!current)
+            return;
+        if (on && current.boards.length >= BBS_BOARDS.max)
             return;
         const boards = on
             ? [...current.boards, { ...board }]
@@ -637,12 +648,15 @@ function PanelView(props) {
             </span>
             <For each={boardChoices()}>
               {(choice) => (<label class="mm-choice">
-                  <input type="checkbox" value={choice.board.id} checked={choice.on} disabled={choice.on && (bbs()?.boards.length ?? 0) <= 1} onChange={(e) => toggleBoard(choice.board, e.currentTarget.checked)}/>
+                  <input type="checkbox" value={choice.board.id} checked={choice.on} disabled={choice.on ? (bbs()?.boards.length ?? 0) <= 1 : boardsFull()} onChange={(e) => toggleBoard(choice.board, e.currentTarget.checked)}/>
                   <span>{choice.label}</span>
                 </label>)}
             </For>
             <Show when={(bbs()?.boards.length ?? 0) <= 1}>
               <p class="mm-note">{props.m.boardLastNote}</p>
+            </Show>
+            <Show when={boardsFull() && boardChoices().some((choice) => !choice.on)}>
+              <p class="mm-note">{props.m.boardMaxNote(BBS_BOARDS.max)}</p>
             </Show>
           </fieldset>
         </Show>

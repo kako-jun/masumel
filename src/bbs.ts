@@ -71,10 +71,11 @@ export interface BbsPost {
 export type BbsReadResult =
   /** 読めた。posts は新しい順。total は板にある投稿の数 */
   | { status: 'ok'; posts: BbsPost[]; total: number }
-  /** 板がまだ無い(作られていない・消された) */
+  /** 板がまだ無い(作られていない・消された)。サーバーが 404 と error 'BBS not found' を返したとき */
   | { status: 'missing' }
   /**
-   * 読めなかった。offline はつながらない、timeout は時間切れ、http はサーバーがエラーを返した、
+   * 読めなかった。offline はつながらない、timeout は時間切れ、http はサーバーがエラーを返した
+   * (板が無いと言っていない 404 も含む)、
    * format は返事の形が違う、aborted は呼んだ側が止めた
    */
   | { status: 'failed'; reason: 'offline' | 'timeout' | 'http' | 'format' | 'aborted' }
@@ -90,9 +91,16 @@ function parseTime(value: unknown): Date | null {
   return Number.isNaN(time.getTime()) ? null : time
 }
 
+/** 字(コードポイント)で数えて max 字までに切る。サロゲートペアの途中では切らない */
+function clip(text: string, max: number): string {
+  const chars = Array.from(text)
+  return chars.length > max ? chars.slice(0, max).join('') : text
+}
+
 /**
  * action=get の返事(JSON を読んだ値)から投稿を取り出す。形が違えば null。
- * 本文の無い投稿は飛ばす。新しい順(サーバーの順)のまま返す
+ * 本文の無い投稿は飛ばす。新しい順(サーバーの順)のまま返す。
+ * 本文は BBS_MESSAGE_MAX 字、投稿者の名前は BBS_AUTHOR_MAX 字までに切る(サーバーの決まりを超えた値が来ても、画面と読み上げを長くしないため)
  */
 export function parseBbsResponse(json: unknown): { posts: BbsPost[]; total: number } | null {
   if (!isRecord(json) || json.success !== true || !isRecord(json.data)) return null
@@ -103,8 +111,8 @@ export function parseBbsResponse(json: unknown): { posts: BbsPost[]; total: numb
     if (!isRecord(item) || typeof item.message !== 'string' || item.message.trim() === '') continue
     posts.push({
       id: typeof item.id === 'string' ? item.id : String(posts.length),
-      author: typeof item.author === 'string' ? item.author : '',
-      message: item.message,
+      author: typeof item.author === 'string' ? clip(item.author, BBS_AUTHOR_MAX) : '',
+      message: clip(item.message, BBS_MESSAGE_MAX),
       time: parseTime(item.timestamp),
     })
   }
@@ -113,6 +121,15 @@ export function parseBbsResponse(json: unknown): { posts: BbsPost[]; total: numb
     posts,
     total: typeof total === 'number' && Number.isFinite(total) ? total : posts.length,
   }
+}
+
+/** 404 の返事の本文が、板が無いことを言っているか(error が 'BBS not found') */
+function isBoardMissing(body: unknown): boolean {
+  return (
+    isRecord(body) &&
+    typeof body.error === 'string' &&
+    body.error.trim().toLowerCase() === 'bbs not found'
+  )
 }
 
 export interface BbsReadOptions {
@@ -161,7 +178,18 @@ export async function readBbs(
     } catch {
       return controller.signal.aborted ? stopped() : { status: 'failed', reason: 'offline' }
     }
-    if (response.status === 404) return { status: 'missing' }
+    if (response.status === 404) {
+      // 板が無いときだけ、サーバーは error 'BBS not found' を付けて 404 を返す。
+      // それ以外の 404(API の場所の違いや、途中の機器の返事など)は、板が無いとは言えないのでエラーにする
+      let body: unknown
+      try {
+        body = await response.json()
+      } catch {
+        if (controller.signal.aborted) return stopped()
+        return { status: 'failed', reason: 'http' }
+      }
+      return isBoardMissing(body) ? { status: 'missing' } : { status: 'failed', reason: 'http' }
+    }
     if (!response.ok) return { status: 'failed', reason: 'http' }
     let json: unknown
     try {
@@ -178,30 +206,55 @@ export async function readBbs(
 }
 
 /** 読み上げの整形に使う言葉(言語ごと) */
-const SPEAK_WORDS: Record<string, { reply: (n: string) => string; link: string; picture: string }> =
+const SPEAK_WORDS: Record<
+  string,
   {
-    ja: { reply: (n) => `${n} へ。`, link: 'リンク', picture: '文字の絵' },
-    en: { reply: (n) => `To ${n}. `, link: 'link', picture: 'a text picture' },
+    reply: (n: string) => string
+    replyRange: (from: string, to: string) => string
+    link: string
+    picture: string
   }
+> = {
+  ja: {
+    reply: (n) => `${n} へ。`,
+    replyRange: (from, to) => `${from}から${to} へ。`,
+    link: 'リンク',
+    picture: '文字の絵',
+  },
+  en: {
+    reply: (n) => `To ${n}. `,
+    replyRange: (from, to) => `To ${from} to ${to}. `,
+    link: 'link',
+    picture: 'a text picture',
+  },
+}
 
 /** 文字と数字の割合がこれより低い行は、文字で描いた絵(AA)とみなして読まない */
 const PICTURE_RATIO = 0.3
 
-/** 文字で描いた絵(AA)の行か。空白を除いて 3 字以上あり、文字と数字が 3 割に満たない行 */
+/** 文の終わりや間に使う記号(「！！！！」「…………」のように、これだけでできた行は絵とみなさない) */
+const SENTENCE_MARKS = /^[!?！？。．.、，,…‥・ー～〜~]+$/u
+
+/**
+ * 文字で描いた絵(AA)の行か。空白を除いて 3 字以上あり、文字と数字が 3 割に満たない行。
+ * ただし、文の記号(！・？・…・ー など)だけでできた行は、気持ちを表す文の一部なので絵とみなさない
+ */
 function isPictureLine(line: string): boolean {
   const chars = Array.from(line.replace(/\s/g, ''))
   if (chars.length < 3) return false
+  if (SENTENCE_MARKS.test(chars.join(''))) return false
   const letters = chars.filter((c) => /[\p{L}\p{N}]/u.test(c)).length
   return letters / chars.length < PICTURE_RATIO
 }
 
 /**
  * 投稿の本文を、読み上げやすい文にする(設計 §4.5)。投稿者の名前と時刻は入れない(本文だけ)。
- * - 「>>1」(全角の「＞＞１」も)を「1 へ。」にする(英語は To 1.)
- * - URL を「リンク」にする
- * - 文字で描いた絵(AA)の行は読まない。全部が絵なら「文字の絵」とだけ言う
- * - 同じ字が 4 つ以上続くところ(ｗｗｗｗ・！！！！ など)は 3 つにする
- * - 改行は文の区切りにする
+ * - 「>>1」(全角の「＞＞１」も)を「1 へ。」に、「>>1-3」を「1から3 へ。」にする(英語は To 1. ・ To 1 to 3.)
+ * - URL を「リンク」にする。URL は ASCII の字が続くところまでとし、すぐ後ろに続く日本語は残す
+ * - 文字で描いた絵(AA)の行は読まない。全部が絵なら「文字の絵」とだけ言う。文の記号だけの行(！！！！ など)は絵としない
+ * - 数字と空白でない同じ字が 4 つ以上続くところ(ｗｗｗｗ・！！！！ など)は 3 つにする。
+ *   数字は変えない(「10000円」や電話番号を変えないため)
+ * - 改行は文の区切りにする(英語でも、行が「。！？」で終わっていれば区切りを足さない)
  */
 export function speakableBbsText(message: string, locale: string): string {
   const words = SPEAK_WORDS[locale] ?? SPEAK_WORDS.en
@@ -216,12 +269,16 @@ export function speakableBbsText(message: string, locale: string): string {
   if (kept.length === 0) return lines.length > 0 ? words.picture : ''
   const sentences = kept.map((line) =>
     line
-      .replace(/https?:\/\/[^\s]+/g, words.link)
-      .replace(/(?:>|＞|&gt;){2,3}\s*([0-9０-９]+)\s*/g, (_, n: string) => words.reply(toHalf(n)))
-      .replace(/(.)\1{3,}/gu, '$1$1$1')
+      .replace(/https?:\/\/[!-~]+/g, words.link)
+      .replace(
+        /(?:>|＞|&gt;){2,3}\s*([0-9０-９]+)(?:\s*[-－‐−~～〜]\s*([0-9０-９]+))?\s*/g,
+        (_, from: string, to: string | undefined) =>
+          to === undefined ? words.reply(toHalf(from)) : words.replyRange(toHalf(from), toHalf(to)),
+      )
+      .replace(/([^\p{N}\s])\1{3,}/gu, '$1$1$1')
       .trim(),
   )
-  const end = locale === 'ja' ? /[。、！？!?…」』)）]$/ : /[.!?…:;,)]$/
+  const end = locale === 'ja' ? /[。、！？!?…」』)）]$/ : /[.!?…:;,)。！？]$/
   const joint = locale === 'ja' ? '。' : '. '
   return sentences
     .filter((s) => s !== '')

@@ -71,6 +71,8 @@ export interface EditorMessages {
     boardUnlisted: (name: string) => string;
     /** 板が 1 つだけのとき、外せない理由 */
     boardLastNote: string;
+    /** 板が上限まであるとき、ほかの板を入れられない理由 */
+    boardMaxNote: (max: number) => string;
     labelField: string;
     labelHint: string;
     labelMissing: string;

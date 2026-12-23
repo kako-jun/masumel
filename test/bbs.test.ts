@@ -3,7 +3,9 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import {
+  BBS_AUTHOR_MAX,
   BBS_BOARD_ID_PATTERN,
+  BBS_MESSAGE_MAX,
   STANDARD_BBS_BOARDS,
   bbsBoardId,
   bbsReadUrl,
@@ -233,9 +235,22 @@ describe('板を読む(readBbs・parseBbsResponse)', () => {
     })
   })
 
-  it('板がまだ無い(404)は missing', async () => {
+  it('板がまだ無い(404 と error BBS not found)は missing', async () => {
     const { f } = fakeFetch(() => json({ error: 'BBS not found' }, 404))
     expect(await readBbs('github-9731ab06', { fetch: f })).toEqual({ status: 'missing' })
+  })
+
+  it('板が無いと言っていない 404 は、missing ではなく http のエラー', async () => {
+    for (const respond of [
+      () => json({ error: 'Not Found' }, 404),
+      () => json({}, 404),
+      () => Promise.resolve(new Response('<html>not found</html>', { status: 404 })),
+    ]) {
+      expect(await readBbs('github-9731ab06', { fetch: fakeFetch(respond).f })).toEqual({
+        status: 'failed',
+        reason: 'http',
+      })
+    }
   })
 
   it('サーバーのエラー・形の違い・つながらない は、例外にせず failed で返す', async () => {
@@ -295,6 +310,23 @@ describe('板を読む(readBbs・parseBbsResponse)', () => {
     expect(hanging.calls.length).toBe(before)
   })
 
+  it('本文は BBS_MESSAGE_MAX 字、投稿者の名前は BBS_AUTHOR_MAX 字までに切る(字はサロゲートペアで割らない)', () => {
+    const long = '😀'.repeat(BBS_MESSAGE_MAX + 5)
+    const name = 'あ'.repeat(BBS_AUTHOR_MAX + 3)
+    const parsed = parseBbsResponse({
+      success: true,
+      data: { messages: [{ id: 'm', author: name, message: long }] },
+    })
+    expect(Array.from(parsed?.posts[0].message ?? '')).toHaveLength(BBS_MESSAGE_MAX)
+    expect(parsed?.posts[0].message).toBe('😀'.repeat(BBS_MESSAGE_MAX))
+    expect(parsed?.posts[0].author).toBe('あ'.repeat(BBS_AUTHOR_MAX))
+    const short = parseBbsResponse({
+      success: true,
+      data: { messages: [{ author: 'A', message: 'こんにちは' }] },
+    })
+    expect(short?.posts[0]).toMatchObject({ author: 'A', message: 'こんにちは' })
+  })
+
   it('totalMessages が無ければ、投稿の数', () => {
     expect(parseBbsResponse({ success: true, data: { messages: [{ message: 'a' }] } })).toEqual({
       total: 1,
@@ -310,6 +342,39 @@ describe('読み上げの整形(speakableBbsText)', () => {
     expect(speakableBbsText('>>1 そうですね', 'ja')).toBe('1 へ。そうですね')
     expect(speakableBbsText('＞＞１２　わかる', 'ja')).toBe('12 へ。わかる')
     expect(speakableBbsText('>>3 I agree', 'en')).toBe('To 3. I agree')
+  })
+
+  it('>>1-3 を「1から3 へ。」にする(全角も)。英語は To 1 to 3.', () => {
+    expect(speakableBbsText('>>1-3 ありがとう', 'ja')).toBe('1から3 へ。ありがとう')
+    expect(speakableBbsText('＞＞１－３　ありがとう', 'ja')).toBe('1から3 へ。ありがとう')
+    expect(speakableBbsText('>>2〜5 みんな', 'ja')).toBe('2から5 へ。みんな')
+    expect(speakableBbsText('>>1-3 thanks', 'en')).toBe('To 1 to 3. thanks')
+  })
+
+  it('数字は縮めない(金額・電話番号はそのまま)', () => {
+    expect(speakableBbsText('10000円です', 'ja')).toBe('10000円です')
+    expect(speakableBbsText('０９０－１１１１－２２２２ まで', 'ja')).toBe(
+      '０９０－１１１１－２２２２ まで',
+    )
+    expect(speakableBbsText('call 090-1111-2222', 'en')).toBe('call 090-1111-2222')
+    expect(speakableBbsText('It costs $10000', 'en')).toBe('It costs $10000')
+  })
+
+  it('URL は ASCII の字が続くところまでにし、すぐ後ろの日本語は残す', () => {
+    expect(speakableBbsText('https://example.com/aこれ見て', 'ja')).toBe('リンクこれ見て')
+    expect(speakableBbsText('see https://example.com/a?b=1。ok', 'en')).toBe('see link。ok')
+  })
+
+  it('「！！！！」「…………」だけの行は、絵とせずに読む(4 つ以上は 3 つにする)', () => {
+    expect(speakableBbsText('すごい\n！！！！\nほんとに', 'ja')).toBe('すごい。！！！ほんとに')
+    expect(speakableBbsText('うーん\n…………', 'ja')).toBe('うーん。………')
+    expect(speakableBbsText('(´・ω・｀)\n＿|￣|○', 'ja')).toBe('文字の絵')
+  })
+
+  it('英語でも、行が「。！？」で終われば区切りを足さない', () => {
+    expect(speakableBbsText('こんにちは。\nHello', 'en')).toBe('こんにちは。 Hello')
+    expect(speakableBbsText('すごい！\nWow', 'en')).toBe('すごい！ Wow')
+    expect(speakableBbsText('Hi\nthere', 'en')).toBe('Hi. there')
   })
 
   it('URL は「リンク」にし、同じ字が 4 つ以上続くところは 3 つにする', () => {

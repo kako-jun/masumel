@@ -74,6 +74,8 @@ export interface EditorMessages {
   boardUnlisted: (name: string) => string
   /** 板が 1 つだけのとき、外せない理由 */
   boardLastNote: string
+  /** 板が上限まであるとき、ほかの板を入れられない理由 */
+  boardMaxNote: (max: number) => string
   labelField: string
   labelHint: string
   labelMissing: string
@@ -183,6 +185,8 @@ const ja: EditorMessages = {
   boardsHint: '押したときに読める板です。板が 2 つ以上あると、先に板を選ぶ画面が出ます。',
   boardUnlisted: (name) => `${name}（アプリが知らない板）`,
   boardLastNote: '板が 1 つだけなので、外せません。',
+  boardMaxNote: (max) =>
+    `板は ${max} つまでです。ほかの板を入れるには、先にどれかを外してください。`,
   labelField: '表示名',
   labelHint: 'パネルに出る短い名前です。',
   labelMissing: '表示名を書いてください。',
@@ -295,6 +299,8 @@ const en: EditorMessages = {
     'The boards you can read when you press it. With two or more boards, a screen to choose the board comes first.',
   boardUnlisted: (name) => `${name} (a board the app does not know)`,
   boardLastNote: 'This is the only board, so it cannot be taken off.',
+  boardMaxNote: (max) =>
+    `A panel can have up to ${max} boards. To add another board, take one off first.`,
   labelField: 'Name',
   labelHint: 'The short name shown on the panel.',
   labelMissing: 'Write a name.',

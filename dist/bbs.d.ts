@@ -43,12 +43,13 @@ export type BbsReadResult =
     posts: BbsPost[];
     total: number;
 }
-/** 板がまだ無い(作られていない・消された) */
+/** 板がまだ無い(作られていない・消された)。サーバーが 404 と error 'BBS not found' を返したとき */
  | {
     status: 'missing';
 }
 /**
- * 読めなかった。offline はつながらない、timeout は時間切れ、http はサーバーがエラーを返した、
+ * 読めなかった。offline はつながらない、timeout は時間切れ、http はサーバーがエラーを返した
+ * (板が無いと言っていない 404 も含む)、
  * format は返事の形が違う、aborted は呼んだ側が止めた
  */
  | {
@@ -57,7 +58,8 @@ export type BbsReadResult =
 };
 /**
  * action=get の返事(JSON を読んだ値)から投稿を取り出す。形が違えば null。
- * 本文の無い投稿は飛ばす。新しい順(サーバーの順)のまま返す
+ * 本文の無い投稿は飛ばす。新しい順(サーバーの順)のまま返す。
+ * 本文は BBS_MESSAGE_MAX 字、投稿者の名前は BBS_AUTHOR_MAX 字までに切る(サーバーの決まりを超えた値が来ても、画面と読み上げを長くしないため)
  */
 export declare function parseBbsResponse(json: unknown): {
     posts: BbsPost[];
@@ -82,10 +84,11 @@ export interface BbsReadOptions {
 export declare function readBbs(boardId: string, options?: BbsReadOptions): Promise<BbsReadResult>;
 /**
  * 投稿の本文を、読み上げやすい文にする(設計 §4.5)。投稿者の名前と時刻は入れない(本文だけ)。
- * - 「>>1」(全角の「＞＞１」も)を「1 へ。」にする(英語は To 1.)
- * - URL を「リンク」にする
- * - 文字で描いた絵(AA)の行は読まない。全部が絵なら「文字の絵」とだけ言う
- * - 同じ字が 4 つ以上続くところ(ｗｗｗｗ・！！！！ など)は 3 つにする
- * - 改行は文の区切りにする
+ * - 「>>1」(全角の「＞＞１」も)を「1 へ。」に、「>>1-3」を「1から3 へ。」にする(英語は To 1. ・ To 1 to 3.)
+ * - URL を「リンク」にする。URL は ASCII の字が続くところまでとし、すぐ後ろに続く日本語は残す
+ * - 文字で描いた絵(AA)の行は読まない。全部が絵なら「文字の絵」とだけ言う。文の記号だけの行(！！！！ など)は絵としない
+ * - 数字と空白でない同じ字が 4 つ以上続くところ(ｗｗｗｗ・！！！！ など)は 3 つにする。
+ *   数字は変えない(「10000円」や電話番号を変えないため)
+ * - 改行は文の区切りにする(英語でも、行が「。！？」で終わっていれば区切りを足さない)
  */
 export declare function speakableBbsText(message: string, locale: string): string;
