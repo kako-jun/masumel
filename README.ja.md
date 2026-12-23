@@ -21,9 +21,25 @@
 | [docs/spec.md](./docs/spec.md) | 仕様（英語訳） |
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema（draft 2020-12） |
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
-| [examples/invalid/](./examples/invalid/) | スキーマが必ず拒否しなければならない、壊した例（builtin の名前の規則だけを破る） |
+| [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例（下の表） |
+| [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | `examples/invalid/` のファイルが、それぞれ決められた 1 つの規則だけで拒否されることを確かめるスクリプト |
 
-CI は、main への push と、pull request のたびに、JSON Schema 自体が正しいことと、`examples/` のファイルが全部 JSON Schema に合うこと、`examples/invalid/` のファイルが全部拒否されることを検査します。
+`examples/invalid/` のファイルは、どれも JSON Schema の規則を 1 つだけ破ります。どの規則を破るかは次のとおりです（仕様 10.4 の表の行を、アプリごとに言い換えて書きます）。
+
+| ファイル | 破る規則 | 壊した場所 |
+|---|---|---|
+| `libra-screen-id-builtin-name.yaml` | 画面の id が、libra の `builtin` の名前（仕様 8.3）でない | ホームの下の画面 `reply` の id を `emergencyRelease` にした（2 つ目の画面） |
+| `libra-screen-to-builtin-name.yaml` | `screen` パネルの `to` が、libra の `builtin` の名前（仕様 8.3）でない | ホームの 1 つ目のパネルを `to: emergencyRelease` にした |
+| `esuna-screen-id-builtin-name.yaml` | 画面の id が、esuna の `builtin` の名前（仕様 9.4）でない | ルート画面（`kind: MAIN`）の id を `timer` にした |
+| `esuna-screen-to-builtin-name.yaml` | `screen` パネルの `to` が、esuna の `builtin` の名前（仕様 9.4）でない | ルート画面の 1 つ目のパネルを `to: timer` にした |
+
+`to` の例は、アプリで読むと、ほかに「`to` の画面が同じファイルにある」のエラーも出ます。`builtin` の名前を `to` に書くと、その名前の画面がファイルに無いか、その名前の画面の id が id の規則を破るかの、どちらかになるからです。この規則は JSON Schema が見ない規則なので、JSON Schema で破れる規則は 1 つだけです。くわしくは各ファイルの先頭のコメントにあります。
+
+CI は、main への push と、pull request のたびに、次のことを検査します。
+
+- JSON Schema 自体が、JSON Schema の決まり（メタスキーマ）に合うこと。
+- `examples/` のファイルが、全部 JSON Schema に合うこと。
+- `examples/invalid/` にファイルがあり、どのファイルも JSON Schema に拒否され、そのエラーが上の表の 1 つの規則のものだけであること（`scripts/check-invalid-examples.py`）。
 
 JSON Schema は構造を検査します。Schema で表せない規則（`to` の行き先の画面がファイルにあること、など）はアプリが検査します。一覧は仕様の 10 章にあります。
 
