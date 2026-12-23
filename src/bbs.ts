@@ -442,10 +442,16 @@ export async function postBbs(
     status: 'failed',
     reason: timedOut ? 'timeout' : 'aborted',
   })
-  /** 返事の本文を JSON として読む。読めなければ undefined(止めたときは stopped を投げずに区別する) */
+  // 止めたら(時間切れ・呼んだ側)、fetch や本文の読み込みが信号を見ない作りでも、待つのをやめる
+  // (書いている途中のまま止まらないため)
+  const aborted = new Promise<never>((_resolve, reject) => {
+    controller.signal.addEventListener('abort', () => reject(new Error('aborted')))
+  })
+  aborted.catch(() => {})
+  /** 返事の本文を JSON として読む。読めないか止めたら undefined */
   const readJson = async (response: Response): Promise<unknown> => {
     try {
-      return await response.json()
+      return await Promise.race([response.json(), aborted])
     } catch {
       return undefined
     }
@@ -455,10 +461,13 @@ export async function postBbs(
     try {
       // ヘッダは足さない(足すと、ブラウザが先に問い合わせ(CORS の preflight)を送るため)。
       // 書いた結果を、ブラウザや途中の機器にためさせない(no-store)
-      response = await doFetch(
-        bbsPostUrl(boardId, normalizeBbsMessage(message), options.author, options.api),
-        { signal: controller.signal, cache: 'no-store' },
-      )
+      response = await Promise.race([
+        doFetch(bbsPostUrl(boardId, normalizeBbsMessage(message), options.author, options.api), {
+          signal: controller.signal,
+          cache: 'no-store',
+        }),
+        aborted,
+      ])
     } catch {
       return controller.signal.aborted ? stopped() : { status: 'failed', reason: 'offline' }
     }

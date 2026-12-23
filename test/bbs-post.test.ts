@@ -165,6 +165,21 @@ describe('板に書く(postBbs)', () => {
     expect(h.calls[0].init?.signal?.aborted).toBe(true)
   })
 
+  it('信号を見ない fetch でも、時間切れで待つのをやめる(書いている途中のまま止まらない)', async () => {
+    const deaf = fakeFetch(() => new Promise<Response>(() => {}))
+    expect(await postBbs('x-00000000', 'a', { fetch: deaf.f, timeoutMs: 5 })).toEqual({
+      status: 'failed',
+      reason: 'timeout',
+    })
+    const slowBody = fakeFetch(() =>
+      Promise.resolve({ status: 200, ok: true, json: () => new Promise(() => {}) } as Response),
+    )
+    expect(await postBbs('x-00000000', 'a', { fetch: slowBody.f, timeoutMs: 5 })).toEqual({
+      status: 'failed',
+      reason: 'timeout',
+    })
+  })
+
   it('呼んだ側が止めたら aborted。止めてから呼んでも送らない', async () => {
     const h = hanging()
     const controller = new AbortController()
