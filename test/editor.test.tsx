@@ -668,3 +668,71 @@ describe('言葉', () => {
     expect(editorMessages('fr')).toBe(editorMessages('ja'))
   })
 })
+
+describe('PanelEditor: 掲示板(bbs)の板を選ぶ', () => {
+  const zatsudan = { id: 'github-9731ab06', name: '雑談' }
+  const other = { id: 'github-0123abcd', name: '趣味' }
+
+  it('新しい掲示板のパネルは、アプリが渡した板を全部持つ', () => {
+    const { editor, saved, openScreen } = mount('esuna', esunaDoc(), {
+      addableTypes: ['phrase', 'screen', 'bbs'],
+      bbsBoards: [zatsudan],
+    })
+    openScreen('メインメニュー')
+    const free = Array.from(editor.querySelectorAll('.mm-panel-row')).find((row) =>
+      row.textContent?.startsWith('3 番'),
+    ) as HTMLElement
+    fireEvent.click(free.querySelector('button') as HTMLElement)
+    fireEvent.click(editor.querySelector('.mm-type-button[data-type="bbs"]') as HTMLElement)
+    fireEvent.input(editor.querySelector('.mm-label') as HTMLElement, {
+      target: { value: '掲示板' },
+    })
+    const boxes = Array.from(editor.querySelectorAll('.mm-boards input')) as HTMLInputElement[]
+    expect(boxes.map((b) => [b.value, b.checked, b.disabled])).toEqual([
+      ['github-9731ab06', true, true],
+    ])
+    expect(editor.textContent).toContain('板が 1 つだけなので、外せません。')
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[0].panels).toContainEqual({
+      pos: 3,
+      type: 'bbs',
+      label: '掲示板',
+      boards: [zatsudan],
+    })
+  })
+
+  it('板を入れる・外す。入れた板は後ろに足し、最後の 1 つは外せない。アプリが知らない板は書き添える', () => {
+    const doc = esunaDoc()
+    doc.screens[0].panels[1] = {
+      pos: 2,
+      type: 'bbs',
+      label: '掲示板',
+      boards: [{ id: 'old-0000ffff', name: '昔の板' }],
+    }
+    const { editor, saved, openScreen, openPanel } = mount('esuna', doc, {
+      bbsBoards: [zatsudan, other],
+    })
+    openScreen('メインメニュー')
+    openPanel('掲示板')
+    const labels = () =>
+      Array.from(editor.querySelectorAll('.mm-boards .mm-choice span')).map((s) => s.textContent)
+    const boxes = () =>
+      Array.from(editor.querySelectorAll('.mm-boards input')) as HTMLInputElement[]
+    expect(labels()).toEqual(['昔の板（アプリが知らない板）', '雑談', '趣味'])
+    fireEvent.click(boxes()[2])
+    expect(boxes().map((b) => [b.value, b.checked])).toEqual([
+      ['old-0000ffff', true],
+      ['github-0123abcd', true],
+      ['github-9731ab06', false],
+    ])
+    fireEvent.click(boxes()[0])
+    expect(boxes()[0].disabled).toBe(true)
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[0].panels[1]).toEqual({
+      pos: 2,
+      type: 'bbs',
+      label: '掲示板',
+      boards: [other],
+    })
+  })
+})

@@ -21,8 +21,12 @@ import {
   ESUNA_FIXED_POSITIONS,
   ESUNA_POSITIONS,
   ESUNA_CAREGIVER_ENTRY,
+  BBS_BOARDS,
+  BBS_BOARD_ID_PATTERN,
 } from './apps.js'
 import {
+  type BbsBoard,
+  type BbsPanel,
   ESUNA_KINDS,
   MASUMEL_APPS,
   MASUMEL_FORMAT,
@@ -55,15 +59,19 @@ const PANEL_KEYS: Record<PanelType, readonly string[]> = {
   screen: ['pos', 'type', 'to', 'label', 'icon'],
   keyboard: ['pos', 'type', 'label', 'icon'],
   pattern: ['pos', 'type', 'label', 'icon'],
+  bbs: ['pos', 'type', 'label', 'boards', 'icon'],
   builtin: ['pos', 'type', 'name', 'label', 'icon'],
   empty: ['pos', 'type'],
 }
+/** bbs パネルの板 1 つに書けるキー(仕様 6.4)。どちらも必須 */
+const BOARD_KEYS = ['id', 'name'] as const
 /** 種類ごとの必須のキー(esuna の pos は下で見る) */
 const PANEL_REQUIRED: Record<PanelType, readonly string[]> = {
   phrase: ['type', 'id', 'label', 'text'],
   screen: ['type', 'to', 'label'],
   keyboard: ['type', 'label'],
   pattern: ['type', 'label'],
+  bbs: ['type', 'label', 'boards'],
   builtin: ['type', 'name', 'label'],
   empty: ['type'],
 }
@@ -101,6 +109,12 @@ export type MasumelIssueCode =
   /** esuna: 同じ画面で同じマスの番号を 2 回使っている。detail.pos */
   | 'duplicatePos'
   | 'iconPattern'
+  /** bbs: 板の数が 1〜6 でない。detail.count・detail.min・detail.max */
+  | 'boardsCount'
+  /** bbs: 板の id が Nostalgic BBS の公開 ID の形でない。detail.board(何番目の板。1 から)・detail.value */
+  | 'boardId'
+  /** bbs: 同じパネルに同じ id の板が 2 つある。detail.board・detail.id */
+  | 'duplicateBoard'
   | 'askValue'
   | 'builtinName'
   | 'tooManyPanels'
@@ -143,7 +157,10 @@ export interface MasumelIssue {
   panel?: number
   /** esuna: パネルのマスの番号(読めたときだけ。esuna の「何番のマス」) */
   pos?: number
-  /** 理由に使う値(キーの名前・書いてあった値・上限など) */
+  /**
+   * 理由に使う値(キーの名前・書いてあった値・上限など)。bbs パネルの板のことなら、detail.board に
+   * 何番目の板か(boards の先頭を 1 とした番号)を入れる(missingKey・unknownKey・notText・notObjectValue も)
+   */
   detail?: Record<string, string | number>
 }
 
@@ -641,6 +658,14 @@ function checkPanel(
       if (!ok) return null
       return finish<PatternPanel>({ type, label: raw.label as string })
     }
+    case 'bbs': {
+      ok = text('label') && ok
+      const boards = checkBoards(raw.boards, at, errors)
+      ok = boards !== null && ok
+      ok = icon() && ok
+      if (!ok || boards === null) return null
+      return finish<BbsPanel>({ type, label: raw.label as string, boards })
+    }
     case 'builtin': {
       const names = [...builtinNames(app), ...reservedNames(app)]
       if (typeof raw.name !== 'string' || !names.includes(raw.name)) {
@@ -661,4 +686,70 @@ function checkPanel(
     case 'empty':
       return finish({ type })
   }
+}
+
+/**
+ * bbs パネルの板の一覧を検査する(仕様 6.4)。1〜6 つの板で、どれも id(Nostalgic BBS の公開 ID の形)と
+ * name(空でない文字列)だけを持ち、同じパネルの中で id が重ならない。通れば正規化した板の一覧、通らなければ null。
+ * 板のことは detail.board(1 から)で場所を言う
+ */
+function checkBoards(
+  raw: unknown,
+  at: Pick<MasumelIssue, 'screen' | 'panel' | 'pos'>,
+  errors: MasumelIssue[],
+): BbsBoard[] | null {
+  if (!Array.isArray(raw)) {
+    errors.push({ ...at, code: 'notArray', detail: { key: 'boards' } })
+    return null
+  }
+  let ok = true
+  if (raw.length < BBS_BOARDS.min || raw.length > BBS_BOARDS.max) {
+    errors.push({
+      ...at,
+      code: 'boardsCount',
+      detail: { count: raw.length, min: BBS_BOARDS.min, max: BBS_BOARDS.max },
+    })
+    ok = false
+  }
+  const boards: BbsBoard[] = []
+  const seen = new Set<string>()
+  ;(raw as unknown[]).forEach((item, i) => {
+    const board = i + 1
+    if (!isPlainObject(item)) {
+      errors.push({ ...at, code: 'notObjectValue', detail: { key: 'boards', board } })
+      ok = false
+      return
+    }
+    let boardOk = true
+    for (const key of Object.keys(item)) {
+      if (!(BOARD_KEYS as readonly string[]).includes(key)) {
+        errors.push({ ...at, code: 'unknownKey', detail: { key, board } })
+        boardOk = false
+      }
+    }
+    for (const key of BOARD_KEYS) {
+      if (item[key] === undefined) {
+        errors.push({ ...at, code: 'missingKey', detail: { key, board } })
+        boardOk = false
+      }
+    }
+    if (item.id !== undefined) {
+      if (typeof item.id !== 'string' || !BBS_BOARD_ID_PATTERN.test(item.id)) {
+        errors.push({ ...at, code: 'boardId', detail: { board, value: String(item.id) } })
+        boardOk = false
+      } else if (seen.has(item.id)) {
+        errors.push({ ...at, code: 'duplicateBoard', detail: { board, id: item.id } })
+        boardOk = false
+      } else {
+        seen.add(item.id)
+      }
+    }
+    if (item.name !== undefined && !isText(item.name)) {
+      errors.push({ ...at, code: 'notText', detail: { key: 'name', board } })
+      boardOk = false
+    }
+    if (boardOk) boards.push({ id: item.id as string, name: item.name as string })
+    else ok = false
+  })
+  return ok ? boards : null
 }

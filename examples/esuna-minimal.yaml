@@ -26,7 +26,7 @@ screens:
       - { pos: 3, type: builtin, name: hatena-latest, label: はてなブックマーク 新着 }
       - { pos: 4, type: empty }
       - { pos: 5, type: builtin, name: read-weather, label: 今日の天気を読む }
-      - { pos: 6, type: empty }
+      - { pos: 6, type: bbs, label: 掲示板, boards: [{ id: github-9731ab06, name: 雑談 }] }
       - { pos: 7, type: empty }
   - id: settings
     title: 設定・ヘルプ

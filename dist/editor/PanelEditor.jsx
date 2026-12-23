@@ -129,6 +129,7 @@ export function PanelEditor(props) {
                 const made = makePanel(current, screen.id, type, builtin?.label ?? '', {
                     ...(props.newPanelDefaults?.(screen.id, type) ?? {}),
                     ...(builtin ? { name: builtin.name } : {}),
+                    ...(type === 'bbs' ? { boards: [...(props.bbsBoards ?? [])] } : {}),
                 });
                 const at = layout() === 'pos' ? v().at : props.insertIndex?.(screen, made.panel);
                 const added = addPanel(current, screen.id, made.panel, at, made.screen);
@@ -147,7 +148,7 @@ export function PanelEditor(props) {
             const panel = screen ? orderedPanels(doc(), screen)[v.index] : undefined;
             return screen && panel ? { screen, panel, index: v.index } : undefined;
         })()}>
-        {(target) => (<PanelView m={m()} app={props.app} doc={doc()} screen={target().screen} panel={target().panel} index={target().index} locked={locked(target().screen.id, target().panel)} isLocked={props.isLocked} types={props.addableTypes ?? DEFAULT_ADDABLE} builtins={props.builtins ?? []} newBuiltin={newBuiltin} urgent={props.urgent ?? false} asks={props.asks?.(target().screen.id) ?? []} limits={props.limits} notes={props.panelNotes?.(target().screen.id, target().panel) ?? []} issues={issuesAt(target().screen.id, {
+        {(target) => (<PanelView m={m()} app={props.app} doc={doc()} screen={target().screen} panel={target().panel} index={target().index} locked={locked(target().screen.id, target().panel)} isLocked={props.isLocked} types={props.addableTypes ?? DEFAULT_ADDABLE} builtins={props.builtins ?? []} bbsBoards={props.bbsBoards ?? []} newBuiltin={newBuiltin} urgent={props.urgent ?? false} asks={props.asks?.(target().screen.id) ?? []} limits={props.limits} notes={props.panelNotes?.(target().screen.id, target().panel) ?? []} issues={issuesAt(target().screen.id, {
                 index: target().index,
                 ...(target().panel.pos !== undefined ? { pos: target().panel.pos } : {}),
             })} describe={props.describe} newPanelDefaults={props.newPanelDefaults} headingRef={(el) => (headingEl = el)} onBack={() => go({ name: 'screen', screenId: target().screen.id })} onOpenScreen={(screenId) => go({ name: 'screen', screenId })} onMoved={(index) => setView({ name: 'panel', screenId: target().screen.id, index })} onRemoved={() => go({ name: 'screen', screenId: target().screen.id })} onEdit={edit}/>)}
@@ -493,6 +494,7 @@ function PanelView(props) {
         const next = changePanelType(props.doc, props.screen.id, props.index, type, {
             ...(props.newPanelDefaults?.(props.screen.id, type) ?? {}),
             ...(builtin ? { name: builtin.name } : {}),
+            ...(type === 'bbs' ? { boards: [...props.bbsBoards] } : {}),
         });
         if (next)
             props.onEdit(next);
@@ -520,6 +522,37 @@ function PanelView(props) {
         if (relabel && next.icon !== undefined)
             delete next.icon;
         update(next);
+    };
+    const bbs = () => (props.panel.type === 'bbs' ? props.panel : undefined);
+    /**
+     * 読む板を選ぶ欄に並べる板。今の板(パネルの順)の後ろに、アプリが知っていて今は無い板を続ける。
+     * アプリが知らない今の板(取り込んだファイルにあった板など)は、名前に「アプリが知らない板」と書き添える
+     */
+    const boardChoices = () => {
+        const current = bbs()?.boards ?? [];
+        const known = (id) => props.bbsBoards.some((b) => b.id === id);
+        return [
+            ...current.map((board) => ({
+                board,
+                label: known(board.id) ? board.name : props.m.boardUnlisted(board.name),
+                on: true,
+            })),
+            ...props.bbsBoards
+                .filter((board) => !current.some((b) => b.id === board.id))
+                .map((board) => ({ board, label: board.name, on: false })),
+        ];
+    };
+    /** 板を入れる・外す。入れる板はいちばん後ろに足す。最後の 1 つは外さない */
+    const toggleBoard = (board, on) => {
+        const current = bbs();
+        if (!current)
+            return;
+        const boards = on
+            ? [...current.boards, { ...board }]
+            : current.boards.filter((b) => b.id !== board.id);
+        if (boards.length === 0)
+            return;
+        update({ ...current, boards });
     };
     let rootEl;
     /**
@@ -593,6 +626,24 @@ function PanelView(props) {
                   <span>{option.label}</span>
                 </label>)}
             </For>
+          </fieldset>
+        </Show>
+
+        <Show when={bbs()}>
+          <fieldset class="mm-field mm-boards" aria-describedby={`${fieldId}-boards-hint`}>
+            <legend class="mm-field-name">{props.m.boardsField}</legend>
+            <span class="mm-hint" id={`${fieldId}-boards-hint`}>
+              {props.m.boardsHint}
+            </span>
+            <For each={boardChoices()}>
+              {(choice) => (<label class="mm-choice">
+                  <input type="checkbox" value={choice.board.id} checked={choice.on} disabled={choice.on && (bbs()?.boards.length ?? 0) <= 1} onChange={(e) => toggleBoard(choice.board, e.currentTarget.checked)}/>
+                  <span>{choice.label}</span>
+                </label>)}
+            </For>
+            <Show when={(bbs()?.boards.length ?? 0) <= 1}>
+              <p class="mm-note">{props.m.boardLastNote}</p>
+            </Show>
           </fieldset>
         </Show>
 

@@ -63,6 +63,14 @@ export interface EditorMessages {
     builtinField: string;
     /** 今の機能が、アプリの選べる一覧に無いときの、その機能の出し方(name は仕様 8.3・9.4 の名前) */
     builtinUnlisted: (name: string) => string;
+    /** bbs のパネルの、読む板を選ぶ欄の名前 */
+    boardsField: string;
+    /** 読む板を選ぶ欄の説明 */
+    boardsHint: string;
+    /** 今の板が、アプリの知っている板に無いときの、その板の出し方 */
+    boardUnlisted: (name: string) => string;
+    /** 板が 1 つだけのとき、外せない理由 */
+    boardLastNote: string;
     labelField: string;
     labelHint: string;
     labelMissing: string;

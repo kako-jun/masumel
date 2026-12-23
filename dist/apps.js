@@ -54,6 +54,10 @@ export const ESUNA_CELLS = 9;
 export const ESUNA_POSITIONS = { MAIN: [1, 2, 3, 4, 5, 6, 7], M: [2, 3, 4, 5, 6, 7] };
 /** esuna の固定マス(仕様 7.1)。MAIN は 8・9、M は 1・8・9 */
 export const ESUNA_FIXED_POSITIONS = { MAIN: [8, 9], M: [1, 8, 9] };
+/** bbs パネルの板の数の範囲(仕様 6.4)。板の一覧の画面は、esuna の 2〜7 にも libra の 6 マスにも収まる */
+export const BBS_BOARDS = { min: 1, max: 6 };
+/** 板の id の形(Nostalgic BBS の公開 ID。仕様 6.4)。ホスト名の最初の部分と、sha256 の先頭 8 字 */
+export const BBS_BOARD_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*-[0-9a-f]{8}$/;
 /** アプリの builtin の名前 */
 export function builtinNames(app) {
     return app === 'libra' ? LIBRA_BUILTIN_NAMES : ESUNA_BUILTIN_NAMES;

@@ -1,6 +1,6 @@
 // パネル定義を YAML の文字列にする(仕様 3 章の書き方)。YAML のライブラリは使わない
 // (アプリの大きさを増やさないため。決まった順・決まったクォート規則で書く)。
-import type { MasumelDoc, PanelDef } from './types.js'
+import type { BbsBoard, MasumelDoc, PanelDef } from './types.js'
 
 /** パネルのキーの並び順(仕様 3 章の勧める順。pos は esuna だけ) */
 export const PANEL_KEY_ORDER = [
@@ -10,6 +10,7 @@ export const PANEL_KEY_ORDER = [
   'to',
   'name',
   'label',
+  'boards',
   'text',
   'ask',
   'urgent',
@@ -63,14 +64,31 @@ function doubleQuoted(value: string): string {
   return `${out}"`
 }
 
+/** 掲示板の板の一覧を、フロー形式の並び([{ id: ..., name: ... }, ...])にする */
+function flowBoards(boards: readonly BbsBoard[]): string {
+  const items = boards.map(
+    (board) => `{ id: ${yamlScalar(board.id, 'flow')}, name: ${yamlScalar(board.name, 'flow')} }`,
+  )
+  return `[${items.join(', ')}]`
+}
+
 /** パネル 1 つを、決まったキー順のフロー形式({ type: ..., label: ... })にする */
 function flowPanel(panel: PanelDef): string {
-  const fields = panel as unknown as Record<string, string | number | boolean | undefined>
+  const fields = panel as unknown as Record<
+    string,
+    string | number | boolean | readonly BbsBoard[] | undefined
+  >
   const parts: string[] = []
   for (const key of PANEL_KEY_ORDER) {
     const value = fields[key]
     if (value === undefined) continue
-    parts.push(`${key}: ${typeof value === 'string' ? yamlScalar(value, 'flow') : String(value)}`)
+    const text =
+      typeof value === 'string'
+        ? yamlScalar(value, 'flow')
+        : Array.isArray(value)
+          ? flowBoards(value)
+          : String(value)
+    parts.push(`${key}: ${text}`)
   }
   return `{ ${parts.join(', ')} }`
 }

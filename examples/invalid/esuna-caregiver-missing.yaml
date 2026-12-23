@@ -1,14 +1,14 @@
 # Invalid on purpose. The checks of the app (not the schema) must reject this file, and only for this rule:
 #   at least one entry to the caregiver menu (builtin caregiver-menu) on a screen reachable from the root screen (spec 9.6).
-# The schema does not check this rule (spec 10.4), so the schema must accept this file. It is the one file here
-#   that only the app's checks reject (scripts/check-invalid-examples.py checks that the schema accepts it).
+# The schema does not check this rule (spec 10.4), so the schema must accept this file. Only the app's checks reject it
+#   (scripts/check-invalid-examples.py checks that the schema accepts it).
 # How it is broken: the panel { pos: 5, type: builtin, name: caregiver-menu, label: 介助者メニューを開く }
 #   on the screen caregiver-confirm is { pos: 5, type: empty } instead. Nothing else is changed from examples/esuna-minimal.yaml,
 #   so no other rule is broken, in the schema or in the app.
 # わざと決まりに合わなくした例。アプリの検査（Schema ではない）はこのファイルを、次の規則だけで拒まなければなりません。
 #   ルート画面からたどり着ける画面に、介助者メニューへの入口（builtin の caregiver-menu）が 1 つ以上ある（仕様 9.6）。
 # この規則は Schema が見ない規則（仕様 10.4）なので、Schema はこのファイルを受け入れなければなりません。
-#   ここで、アプリの検査だけが拒むファイルはこれ 1 つです（scripts/check-invalid-examples.py は、Schema が受け入れることを確かめます）。
+#   このファイルを拒むのはアプリの検査だけです（scripts/check-invalid-examples.py は、Schema が受け入れることを確かめます）。
 # 壊し方: 画面 caregiver-confirm の { pos: 5, type: builtin, name: caregiver-menu, label: 介助者メニューを開く } を
 #   { pos: 5, type: empty } に変えた。examples/esuna-minimal.yaml からほかは変えていないので、ほかの規則は Schema でもアプリでも破れません。
 format: masumel/1
@@ -37,7 +37,7 @@ screens:
       - { pos: 3, type: builtin, name: hatena-latest, label: はてなブックマーク 新着 }
       - { pos: 4, type: empty }
       - { pos: 5, type: builtin, name: read-weather, label: 今日の天気を読む }
-      - { pos: 6, type: empty }
+      - { pos: 6, type: bbs, label: 掲示板, boards: [{ id: github-9731ab06, name: 雑談 }] }
       - { pos: 7, type: empty }
   - id: settings
     title: 設定・ヘルプ

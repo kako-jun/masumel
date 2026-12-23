@@ -393,6 +393,7 @@ describe('serializeMasumel', () => {
       'to',
       'name',
       'label',
+      'boards',
       'text',
       'ask',
       'urgent',

@@ -8,7 +8,15 @@ export const MASUMEL_APPS = ['libra', 'esuna'] as const
 export type MasumelApp = (typeof MASUMEL_APPS)[number]
 
 /** パネルの種類(仕様 6.2) */
-export const PANEL_TYPES = ['phrase', 'screen', 'keyboard', 'pattern', 'builtin', 'empty'] as const
+export const PANEL_TYPES = [
+  'phrase',
+  'screen',
+  'keyboard',
+  'pattern',
+  'bbs',
+  'builtin',
+  'empty',
+] as const
 export type PanelType = (typeof PANEL_TYPES)[number]
 
 /** esuna の画面の種別(仕様 9.1)。MAIN はルート画面 */
@@ -54,6 +62,20 @@ export interface PatternPanel extends PanelBase {
   icon?: string
 }
 
+/** 掲示板(BBS)の板 1 つ(仕様 6.4)。id は Nostalgic BBS の公開 ID */
+export interface BbsBoard {
+  id: string
+  name: string
+}
+
+/** 掲示板の入口。読む画面と書く画面の中身はアプリが作る。板の一覧はファイルに書く(仕様 6.2・6.4) */
+export interface BbsPanel extends PanelBase {
+  type: 'bbs'
+  label: string
+  boards: BbsBoard[]
+  icon?: string
+}
+
 /** アプリ組み込みの機能 */
 export interface BuiltinPanel extends PanelBase {
   type: 'builtin'
@@ -68,7 +90,7 @@ export interface EmptyPanel extends PanelBase {
 }
 
 export type PanelDef =
-  PhrasePanel | ScreenPanel | KeyboardPanel | PatternPanel | BuiltinPanel | EmptyPanel
+  PhrasePanel | ScreenPanel | KeyboardPanel | PatternPanel | BbsPanel | BuiltinPanel | EmptyPanel
 
 export interface ScreenDef {
   id: string

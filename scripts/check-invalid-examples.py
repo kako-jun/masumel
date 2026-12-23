@@ -22,20 +22,22 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = ROOT / "schema" / "masumel-1.schema.json"
 INVALID_DIR = ROOT / "examples" / "invalid"
 
-# ファイル名 → 期待するエラー（どこで / どの規則で）
-# file name -> the one expected error: (JSON pointer into the file, the schema it must fail under `not`)
+# ファイル名 → 期待するエラー（どこで / どの検査語で / 検査語の値）
+# file name -> the one expected error: (JSON pointer into the file, the schema keyword that fails, the keyword's value)
 EXPECTED = {
-    "libra-screen-id-builtin-name.yaml": ("/screens/1/id", {"$ref": "#/$defs/libraBuiltinName"}),
-    "libra-screen-to-builtin-name.yaml": ("/screens/0/panels/0/to", {"$ref": "#/$defs/libraBuiltinName"}),
-    "esuna-screen-id-builtin-name.yaml": ("/screens/0/id", {"$ref": "#/$defs/esunaBuiltinName"}),
-    "esuna-screen-to-builtin-name.yaml": ("/screens/0/panels/0/to", {"$ref": "#/$defs/esunaBuiltinName"}),
-    "esuna-pattern.yaml": ("/screens/0/panels/1/type", {"$ref": "#/$defs/esunaUnsupportedType"}),
+    "libra-screen-id-builtin-name.yaml": ("/screens/1/id", "not", {"$ref": "#/$defs/libraBuiltinName"}),
+    "libra-screen-to-builtin-name.yaml": ("/screens/0/panels/0/to", "not", {"$ref": "#/$defs/libraBuiltinName"}),
+    "esuna-screen-id-builtin-name.yaml": ("/screens/0/id", "not", {"$ref": "#/$defs/esunaBuiltinName"}),
+    "esuna-screen-to-builtin-name.yaml": ("/screens/0/panels/0/to", "not", {"$ref": "#/$defs/esunaBuiltinName"}),
+    "esuna-pattern.yaml": ("/screens/0/panels/1/type", "not", {"$ref": "#/$defs/esunaUnsupportedType"}),
+    "libra-bbs-no-boards.yaml": ("/screens/5/panels/1/boards", "minItems", 1),
 }
 
 # Schema が見ない規則だけを破るファイル → その規則（Schema はこのファイルを受け入れなければならない）
 # files that break only a rule the schema does not check -> that rule (the schema must accept the file)
 APP_ONLY = {
     "esuna-caregiver-missing.yaml": "caregiverMissing (spec 9.6)",
+    "esuna-bbs-duplicate-board.yaml": "duplicateBoard (spec 6.4)",
 }
 
 
@@ -72,7 +74,8 @@ def main():
             print(f"NG: {name}: not listed in EXPECTED or APP_ONLY")
             failed = True
             continue
-        want_pointer, want_not = EXPECTED[name]
+        want_pointer, want_keyword, want_value = EXPECTED[name]
+        want = f"{want_keyword} {want_value['$ref'] if isinstance(want_value, dict) else want_value}"
         data = yaml.safe_load((INVALID_DIR / name).read_text(encoding="utf-8"))
         errors = list(validator.iter_errors(data))
         if not errors:
@@ -80,10 +83,10 @@ def main():
             failed = True
             continue
         got = [(pointer(e), e.validator, e.validator_value) for e in errors]
-        if got == [(want_pointer, "not", want_not)]:
-            print(f"ok: {name}: rejected at {want_pointer} (not {want_not['$ref']})")
+        if got == [(want_pointer, want_keyword, want_value)]:
+            print(f"ok: {name}: rejected at {want_pointer} ({want})")
         else:
-            print(f"NG: {name}: expected one error at {want_pointer} (not {want_not['$ref']}), got:")
+            print(f"NG: {name}: expected one error at {want_pointer} ({want}), got:")
             for e in errors:
                 message = e.message if len(e.message) <= 200 else e.message[:200] + "..."
                 print(f"    {pointer(e) or '/'}: {e.validator}: {message}")
