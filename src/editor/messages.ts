@@ -62,6 +62,8 @@ export interface EditorMessages {
   panelHeading: string
   typeField: string
   typeLockedScreen: string
+  /** builtin のパネルの、機能を選ぶ欄の名前 */
+  builtinField: string
   labelField: string
   labelHint: string
   labelMissing: string
@@ -163,6 +165,7 @@ const ja: EditorMessages = {
   typeField: 'パネルの種類',
   typeLockedScreen:
     '行き先の画面にパネルがあるので、種類を変えられません。種類を変えるには、先に行き先の画面のパネルを消してください。',
+  builtinField: '押したときに動く機能',
   labelField: '表示名',
   labelHint: 'パネルに出る短い名前です。',
   labelMissing: '表示名を書いてください。',
@@ -266,6 +269,7 @@ const en: EditorMessages = {
   typeField: 'Kind of panel',
   typeLockedScreen:
     'The screen it goes to has panels, so its kind cannot change. To change it, remove the panels of that screen first.',
+  builtinField: 'Feature it runs when pressed',
   labelField: 'Name',
   labelHint: 'The short name shown on the panel.',
   labelMissing: 'Write a name.',

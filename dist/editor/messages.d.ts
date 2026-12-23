@@ -59,6 +59,8 @@ export interface EditorMessages {
     panelHeading: string;
     typeField: string;
     typeLockedScreen: string;
+    /** builtin のパネルの、機能を選ぶ欄の名前 */
+    builtinField: string;
     labelField: string;
     labelHint: string;
     labelMissing: string;

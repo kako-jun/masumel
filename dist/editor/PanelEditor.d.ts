@@ -8,6 +8,12 @@ export interface AskOption {
     name: string;
     label: string;
 }
+/** builtin のパネルで選べる機能 1 つ(アプリが決める。name は仕様 8.3・9.4 の名前) */
+export interface BuiltinOption {
+    name: string;
+    /** 編集画面に出す機能の名前。新しいパネルの表示名にも使う */
+    label: string;
+}
 /** 下書きの置き場。アプリが渡すと、編集画面を閉じても保存していない変更が残る */
 export interface DraftStore {
     get: () => MasumelDoc | null;
@@ -34,6 +40,11 @@ export interface PanelEditorProps {
     isLocked?: LockedPanel;
     /** 足せるパネルの種類(省くと、定型文と下の画面) */
     addableTypes?: readonly PanelType[];
+    /**
+     * builtin のパネルで選べる機能(addableTypes に builtin を入れたときに使う)。新しい builtin のパネルは、
+     * まだパネル定義に無い最初の機能になる。今の機能がこの一覧に無いときも、今の機能は選べるように出す
+     */
+    builtins?: readonly BuiltinOption[];
     /** 赤フラグ(押すと緊急になる)の切り替えを出すか。libra だけ */
     urgent?: boolean;
     /** 画面ごとの、伝える前の段の選択肢(libra の痛い場所の画面の、痛みの強さ) */

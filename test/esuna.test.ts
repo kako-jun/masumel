@@ -172,6 +172,49 @@ describe('checkMasumel: esuna', () => {
   })
 })
 
+describe('checkMasumel: esuna の介助者メニューへの入口(仕様 9.6)', () => {
+  it('入口(builtin の caregiver-menu)が無いファイルはエラー', () => {
+    const doc = valid()
+    doc.screens[1].panels.splice(0, 1)
+    const result = checkMasumel(doc, OPTIONS)
+    expect(result.doc).toBeNull()
+    expect(result.errors).toEqual([
+      { code: 'caregiverMissing', detail: { name: 'caregiver-menu' } },
+    ])
+  })
+
+  it('入口が、ルートからたどり着けない画面にしか無いときもエラー', () => {
+    const doc = valid()
+    doc.screens[0].panels[0] = { pos: 1, type: 'empty' }
+    const result = checkMasumel(doc, OPTIONS)
+    expect(codes(result.warnings)).toContain('unreachable')
+    expect(codes(result.errors)).toEqual(['caregiverMissing'])
+  })
+
+  it('入口がメインメニューに直接あってもよい', () => {
+    const doc = valid()
+    doc.screens[0].panels[2] = { pos: 3, type: 'builtin', name: 'caregiver-menu', label: '介助' }
+    doc.screens[1].panels.splice(0, 1)
+    expect(checkMasumel(doc, OPTIONS).errors).toEqual([])
+  })
+
+  it('libra には、この規則が無い', () => {
+    const libra = {
+      format: 'masumel/1',
+      app: 'libra',
+      base: 'libra-standard/1',
+      locale: 'ja',
+      screens: [{ id: 'home', title: 'ホーム', panels: [] }],
+    }
+    const result = checkMasumel(libra, {
+      ...OPTIONS,
+      app: 'libra',
+      standardBases: ['libra-standard/1'],
+    })
+    expect(result.errors).toEqual([])
+  })
+})
+
 describe('serializeMasumel: esuna', () => {
   it('画面の kind は title の次、パネルの pos は先頭に書く。書き出したものは同じに読める', () => {
     const doc = checkMasumel(valid(), OPTIONS).doc

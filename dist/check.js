@@ -9,7 +9,7 @@
 // 結果は文ではなく「どこで・何が」(MasumelIssue)で返す。読める文にするのはアプリの役目
 // (仕様 10.3。アプリの言葉と言語で言うため)。
 // 別のアプリのファイルは、最初に止める(appMismatch)。
-import { isRootScreen, askNames, builtinNames, panelCapacity, positionsOf, reservedNames, unsupportedTypes, LIBRA_FIXED_CELLS, ESUNA_FIXED_POSITIONS, ESUNA_POSITIONS, } from './apps.js';
+import { isRootScreen, askNames, builtinNames, panelCapacity, positionsOf, reservedNames, unsupportedTypes, LIBRA_FIXED_CELLS, ESUNA_FIXED_POSITIONS, ESUNA_POSITIONS, ESUNA_CAREGIVER_ENTRY, } from './apps.js';
 import { ESUNA_KINDS, MASUMEL_APPS, MASUMEL_FORMAT, PANEL_TYPES, } from './types.js';
 export const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const ICON_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -342,6 +342,15 @@ export function checkMasumel(data, options) {
     for (const { def, where } of okScreens) {
         if (!reached.has(def.id))
             warnings.push({ code: 'unreachable', screen: where });
+    }
+    // esuna: 介助者メニューへの入口が、ルートからたどり着ける画面に 1 つは要る(仕様 9.6)
+    if (app === 'esuna') {
+        const hasEntry = okScreens.some(({ def }) => reached.has(def.id) &&
+            def.panels.some((p) => p.type === 'builtin' && p.name === ESUNA_CAREGIVER_ENTRY));
+        if (!hasEntry) {
+            errors.push({ code: 'caregiverMissing', detail: { name: ESUNA_CAREGIVER_ENTRY } });
+            return fail();
+        }
     }
     const doc = {
         format: data.format,

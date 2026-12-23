@@ -123,6 +123,8 @@ import 'masumel/editor.css'
 />
 ```
 
+`builtin` を足せるアプリは、`addableTypes` に `builtin` を入れ、選べる機能を `builtins={[{ name: 'read-time', label: '今の時刻を読む' }]}` のように渡します（仕様 11.1 の「足せる種類」）。
+
 vitest で部品を使うテストを書くときは、アプリの `package.json` の `dependencies` に masumel があれば、vite-plugin-solid が JSX を変換します。
 
 ## ライセンス

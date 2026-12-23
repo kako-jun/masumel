@@ -21,7 +21,12 @@ export type MasumelIssueCode = 'notObject' | 'format' | 'app' | 'appMismatch' | 
  */
  | 'multipleRoots' | 'targetMissing'
 /** screen パネルの行き先が、中身をアプリが作る画面(builtin)の名前 */
- | 'appScreenTarget' | 'rootTargeted' | 'multipleParents' | 'unreachable' | 'duplicatePhraseId' | 'reservedBuiltin' | 'iconUnknown'
+ | 'appScreenTarget' | 'rootTargeted' | 'multipleParents' | 'unreachable'
+/**
+ * esuna だけ: ルート画面からたどり着ける画面のどこにも、介助者メニューへの入口(builtin の caregiver-menu)が無い。
+ * 入口が無いと、介助者が編集画面にもデータタブにも入れなくなる(仕様 9.6)
+ */
+ | 'caregiverMissing' | 'duplicatePhraseId' | 'reservedBuiltin' | 'iconUnknown'
 /** アプリが足す警告。detail.name に名前を入れる */
  | 'builtinUnsupported'
 /** アプリが足すエラー。固定マスや緊急と取り違える言葉。detail.label・detail.kind */

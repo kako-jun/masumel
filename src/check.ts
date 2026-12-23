@@ -20,6 +20,7 @@ import {
   LIBRA_FIXED_CELLS,
   ESUNA_FIXED_POSITIONS,
   ESUNA_POSITIONS,
+  ESUNA_CAREGIVER_ENTRY,
 } from './apps.js'
 import {
   ESUNA_KINDS,
@@ -116,6 +117,11 @@ export type MasumelIssueCode =
   | 'rootTargeted'
   | 'multipleParents'
   | 'unreachable'
+  /**
+   * esuna だけ: ルート画面からたどり着ける画面のどこにも、介助者メニューへの入口(builtin の caregiver-menu)が無い。
+   * 入口が無いと、介助者が編集画面にもデータタブにも入れなくなる(仕様 9.6)
+   */
+  | 'caregiverMissing'
   | 'duplicatePhraseId'
   | 'reservedBuiltin'
   | 'iconUnknown'
@@ -466,6 +472,19 @@ export function checkMasumel(data: unknown, options: MasumelCheckOptions): Masum
   }
   for (const { def, where } of okScreens) {
     if (!reached.has(def.id)) warnings.push({ code: 'unreachable', screen: where })
+  }
+
+  // esuna: 介助者メニューへの入口が、ルートからたどり着ける画面に 1 つは要る(仕様 9.6)
+  if (app === 'esuna') {
+    const hasEntry = okScreens.some(
+      ({ def }) =>
+        reached.has(def.id) &&
+        def.panels.some((p) => p.type === 'builtin' && p.name === ESUNA_CAREGIVER_ENTRY),
+    )
+    if (!hasEntry) {
+      errors.push({ code: 'caregiverMissing', detail: { name: ESUNA_CAREGIVER_ENTRY } })
+      return fail()
+    }
   }
 
   const doc: MasumelDoc = {

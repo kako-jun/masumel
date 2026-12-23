@@ -123,6 +123,8 @@ import 'masumel/editor.css'
 />
 ```
 
+An app that can add `builtin` puts `builtin` in `addableTypes` and passes the features that can be chosen, like `builtins={[{ name: 'read-time', label: 'Read the time' }]}` ("Kinds that can be added" in 11.1 of the spec).
+
 In vitest tests that use the parts, vite-plugin-solid transforms the JSX as long as masumel is in the app's `package.json` `dependencies`.
 
 ## License

@@ -1,6 +1,6 @@
 {
   "name": "masumel",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "masumel/1: a YAML format for the tree of screens and panels of grid-panel web apps, with its JSON Schema, checker and shared editor",
   "license": "MIT",
   "type": "module",
