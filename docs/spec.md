@@ -249,9 +249,9 @@ The values allowed for `name` of a libra `builtin` are the names of the followin
 
 The names in this table are used neither as screen ids in the file's `screens` nor in a `screen` panel's `to`. Screens whose contents the app builds are entered through `builtin` (libra's letter board through `keyboard`, pattern composition through `pattern`; 8.2). The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
 
-libra also has app-internal screens that cannot be entered from a file (the screen for the finished sentence that follows the letter board's "Done", and the screen for choosing where to register it as a phrase). Their ids start with `@` (`@sentence`, `@sentenceRegister`). `@` is not a character allowed in a screen id ([5](#5-screens)), so they never clash with a file's screen ids or `to`. They are not `builtin` names either, so a file cannot have an entry to them.
+libra also has app-internal screens that cannot be entered from a file (the screen for the finished sentence, and the screen for choosing where to register it as a phrase). The finished-sentence screen opens after the letter board's "Done", and after the steps chosen in order in pattern composition. Their ids start with `@` (`@sentence`, `@sentenceRegister`). `@` is not a character allowed in a screen id ([5](#5-screens)), so they never clash with a file's screen ids or `to`. They are not `builtin` names either, so a file cannot have an entry to them.
 
-The ids of the steps of pattern composition also start with `@` (`@patternWhat`, `@patternAction`, `@patternAmount`, `@patternWhen`, `@patternWhere`). These screens are entered through a `pattern` panel. They are not `builtin` names, so a file cannot have a `builtin` entry to them.
+The ids of the steps of pattern composition also start with `@`. Pattern composition starts from a `pattern` panel, and the user chooses the steps What (`@patternWhat`), What to do (`@patternAction`) and How much (`@patternAmount`) in order. The steps When (`@patternWhen`) and Where (`@patternWhere`) open from "Add when" and "Add where" on the finished-sentence screen (`@sentence`) of pattern composition. These step screens can be entered only from inside the app. They are not `builtin` names, so a file cannot have a `builtin` entry to them.
 
 ### 8.4 Example
 
