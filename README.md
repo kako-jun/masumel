@@ -21,8 +21,9 @@ Right now, esuna and libra write their standard trees in code. Drawing the menu 
 | [docs/spec.md](./docs/spec.md) | Specification (English translation) |
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema (draft 2020-12) |
 | [examples/](./examples/) | Small valid example files for libra and esuna |
+| [examples/invalid/](./examples/invalid/) | Broken files that the schema must reject (each breaks only the builtin-name rule) |
 
-CI checks on every push to main and every pull request that the schema is a valid JSON Schema and that every file in `examples/` passes it.
+CI checks on every push to main and every pull request that the schema is a valid JSON Schema and that every file in `examples/` passes it and every file in `examples/invalid/` is rejected by it.
 
 The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
 

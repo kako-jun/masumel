@@ -21,8 +21,9 @@
 | [docs/spec.md](./docs/spec.md) | 仕様（英語訳） |
 | [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema（draft 2020-12） |
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
+| [examples/invalid/](./examples/invalid/) | スキーマが必ず拒否しなければならない、壊した例（builtin の名前の規則だけを破る） |
 
-CI は、main への push と、pull request のたびに、JSON Schema 自体が正しいことと、`examples/` のファイルが全部 JSON Schema に合うことを検査します。
+CI は、main への push と、pull request のたびに、JSON Schema 自体が正しいことと、`examples/` のファイルが全部 JSON Schema に合うこと、`examples/invalid/` のファイルが全部拒否されることを検査します。
 
 JSON Schema は構造を検査します。Schema で表せない規則（`to` の行き先の画面がファイルにあること、など）はアプリが検査します。一覧は仕様の 10 章にあります。
 

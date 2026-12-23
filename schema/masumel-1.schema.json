@@ -479,6 +479,28 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "screen"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "to": {
+                "not": {
+                  "$ref": "#/$defs/libraBuiltinName"
+                }
+              }
+            }
+          },
+          "description": "libra: `to` is not a builtin name. Such a screen is entered through a builtin panel."
         }
       ]
     },
@@ -530,6 +552,28 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "screen"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "to": {
+                "not": {
+                  "$ref": "#/$defs/esunaBuiltinName"
+                }
+              }
+            }
+          },
+          "description": "esuna: `to` is not a builtin name. Such a screen is entered through a builtin panel."
         }
       ]
     },
@@ -537,7 +581,17 @@
       "type": "object",
       "properties": {
         "id": {
-          "$ref": "#/$defs/id"
+          "allOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/libraBuiltinName"
+              }
+            }
+          ],
+          "description": "libra: not a builtin name. Screens whose contents the app builds are not written as screens."
         },
         "title": {
           "$ref": "#/$defs/text"
@@ -585,7 +639,17 @@
       "type": "object",
       "properties": {
         "id": {
-          "$ref": "#/$defs/id"
+          "allOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "not": {
+                "$ref": "#/$defs/esunaBuiltinName"
+              }
+            }
+          ],
+          "description": "esuna: not a builtin name. Screens whose contents the app builds are not written as screens."
         },
         "title": {
           "$ref": "#/$defs/text"

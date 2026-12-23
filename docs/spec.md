@@ -233,7 +233,7 @@ The values allowed for `name` of a libra `builtin` are the names of the followin
 | `lettersRow` | Letter board (choose a letter) |
 | `morse` | Morse input |
 
-The screens in this table are not written as screens in the file's `screens`.
+The names in this table are used neither as screen ids in the file's `screens` nor in a `screen` panel's `to`. Screens whose contents the app builds are entered through `builtin`. The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
 
 ### 8.4 Example
 
@@ -327,6 +327,8 @@ The values allowed for `name` of an esuna `builtin` are:
 | `speech-rate-2` | Sets the speech rate to 2× |
 | `caregiver-menu` | Opens the caregiver menu |
 
+The names in this table are used neither as screen ids in the file's `screens` nor in a `screen` panel's `to`. Screens whose contents the app builds are entered through `builtin`. The app rejects, as an error, a file that uses a name in this table as a screen id or in `to` ([10.4](#104-list-of-checks)).
+
 ### 9.5 Example
 
 ```yaml
@@ -415,6 +417,8 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | The app name in `base` equals `app` | Error | Yes |
 | Screen ids are unique within the file | Error | No |
 | The screen in a `screen` panel's `to` is in the same file | Error | No |
+| A screen id is not a `builtin` name of the app in `app` (8.3, 9.4) | Error | Yes |
+| A `screen` panel's `to` is not a `builtin` name of the app in `app` (8.3, 9.4); such a screen is entered through `builtin` | Error | Yes |
 | A root screen exists (`home` in libra; exactly one `MAIN` in esuna) | Error | Yes |
 | No `screen` panel points to the root screen | Error | No |
 | No screen other than the root is pointed to by two or more `screen` panels | Error | No |
@@ -434,6 +438,8 @@ Rules marked "Yes" in the "Schema" column can also be checked by the schema. Rul
 | esuna: `pos` is 1 to 7 on `MAIN` and 2 to 7 on `M` | Error | Yes |
 | esuna: the same `pos` is not used twice on one screen | Error | Yes |
 | esuna: no `urgent`, `ask` or `keyboard` | Error | Yes |
+
+Names of screens whose contents the app builds cannot be used as screen ids or in `to`, so that screens such as libra's `emergencyRelease` can be entered only through the entries the app provides (`builtin`). The same applies to names such as esuna's `timer`: used as a screen id or in `to`, it could not be told apart from the `builtin` of that name.
 
 ## 11. Saving, exporting and importing
 
