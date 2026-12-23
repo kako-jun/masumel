@@ -1,0 +1,79 @@
+import type { PanelType } from '../types.js';
+export interface EditorMessages {
+    /** 編集画面全体の読み上げ名 */
+    editor: string;
+    /** 編集画面のいちばん上の説明 */
+    lead: string;
+    unsaved: string;
+    savedNow: string;
+    saveFailed: string;
+    save: string;
+    discard: string;
+    discardWarning: string;
+    discardConfirm: string;
+    cancel: string;
+    /** 保存しようとしたが、エラーがあって保存しなかったとき */
+    notSaved: string;
+    errorsTitle: string;
+    warningsTitle: string;
+    screensTitle: string;
+    screensLead: string;
+    /** 画面の一覧の 1 行の、パネルの数(n 個、上限 max 個) */
+    panelCount: (n: number, max: number) => string;
+    resetAll: string;
+    resetAllWarning: string;
+    resetAllConfirm: string;
+    backToScreens: string;
+    screenHeading: (title: string) => string;
+    screenTitleField: string;
+    fixedTag: string;
+    lockedTag: string;
+    urgentTag: string;
+    emptyCell: string;
+    /** esuna: マスの番号 */
+    cellNumber: (pos: number) => string;
+    /** libra: 並びの番号 */
+    orderNumber: (n: number) => string;
+    freeCells: (n: number) => string;
+    full: string;
+    addPanel: string;
+    addHere: string;
+    moveUp: string;
+    moveDown: string;
+    open: string;
+    resetScreen: string;
+    resetScreenWarning: string;
+    resetScreenConfirm: string;
+    addTitle: string;
+    addLead: string;
+    types: Record<PanelType, string>;
+    typeHelp: Record<PanelType, string>;
+    backToPanels: (title: string) => string;
+    panelHeading: string;
+    typeField: string;
+    typeLockedScreen: string;
+    labelField: string;
+    labelHint: string;
+    labelMissing: string;
+    textField: string;
+    textMissing: string;
+    urgentField: string;
+    urgentNote: string;
+    iconNote: string;
+    lockedNote: string;
+    openTarget: (title: string) => string;
+    remove: string;
+    removeWarning: string;
+    removeWarningScreens: (n: number) => string;
+    removeConfirm: string;
+    additionsTitle: string;
+    additionsLead: (base: string, standard: string) => string;
+    additionsNone: string;
+    additionItem: (path: string, label: string) => string;
+    additionScreens: (n: number) => string;
+    addAddition: string;
+    additionFull: string;
+    additionsDone: string;
+}
+/** 言語の言葉。持っていない言語は日本語 */
+export declare function editorMessages(locale: string): EditorMessages;

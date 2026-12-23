@@ -11,7 +11,7 @@
 - [esuna](https://github.com/kako-jun/esuna): 目の見えない人の娯楽アプリ（1 画面 9 マス）。
 - [libra](https://github.com/kako-jun/libra): 病床の意思伝達アプリ。1 つのスイッチと自動のスキャンで操作する（1 画面 8 マス）。
 
-今の esuna と libra は、標準ツリーをコードで書いています。メニューの画面（画面の木）をこの形式のパネル定義から描く仕組みと、介助者がパネル定義を作り変える編集画面（各アプリの介助者メニューの中）は、作っている途中です。
+libra は、メニューの画面（画面の木）をこの形式のパネル定義から描き、介助者メニューに共通の編集画面を置いています。esuna も同じ形に移っている途中です。
 
 ## 中身
 
@@ -23,6 +23,9 @@
 | [examples/](./examples/) | libra と esuna の、小さな正しい例 |
 | [examples/invalid/](./examples/invalid/) | JSON Schema が必ず拒否しなければならない、わざと壊した例（下の表） |
 | [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | `examples/invalid/` のファイルが、それぞれ決められた 1 つの規則だけで拒否されることを確かめるスクリプト |
+| [src/](./src/) | 検査（仕様 10 章）・YAML の書き出し・編集の関数（TypeScript）と、編集画面の部品（`src/editor/`。Solid） |
+| [dist/](./dist/) | `src/` から作った JavaScript と型の宣言（`npm run build`）。アプリは git の依存として取り込むときにビルドしないので、リポジトリに入れる |
+| [test/](./test/) | `src/` のテスト（vitest） |
 
 `examples/invalid/` のファイルは、どれも JSON Schema の規則を 1 つだけ破ります。どの規則を破るかは次のとおりです（仕様 10.4 の表の行を、アプリごとに言い換えて書きます）。
 
@@ -41,12 +44,14 @@ CI は、main への push と、pull request のたびに、次のことを検�
 - JSON Schema 自体が、JSON Schema の決まり（メタスキーマ）に合うこと。
 - `examples/` のファイルが、全部 JSON Schema に合うこと。
 - `examples/invalid/` にファイルがあり、どのファイルも JSON Schema に拒否され、そのエラーが上の表の 1 つの規則のものだけであること（`scripts/check-invalid-examples.py`）。
+- `src/` と `test/` の書き方（Prettier）、型（`tsc`）、テスト（`npm test`。`examples/` の正しい例は検査を通り、壊した例は上の表の規則のエラーになることも含む）。
+- `dist/` が、`src/` からビルドし直したものと同じであること（`src/` を直したら、`npm run build` で `dist/` も作り直してコミットする）。
 
 JSON Schema は構造を検査します。Schema で表せない規則（`to` の行き先の画面がファイルにあること、など）はアプリが検査します。一覧は仕様の 10 章にあります。
 
 ## 使い方
 
-このリポジトリは、依存の無い npm のパッケージとしても使えます。`package.json` に、git の依存としてタグを指定して足します。
+`package.json` に、git の依存として足します。版はタグかコミットで指定します。
 
 ```json
 {
@@ -56,7 +61,9 @@ JSON Schema は構造を検査します。Schema で表せない規則（`to` �
 }
 ```
 
-足したあと、JSON Schema を JSON として import します。Vite などのバンドラーでは、次の 1 行だけで import でき、ほかの設定は要りません。
+### JSON Schema
+
+JSON Schema を JSON として import します。Vite などのバンドラーでは、次の 1 行だけで import でき、ほかの設定は要りません。
 
 ```js
 import schema from 'masumel/schema/masumel-1.schema.json'
@@ -70,7 +77,53 @@ import schema from 'masumel/schema/masumel-1.schema.json' with { type: 'json' }
 
 JSON Schema（draft 2020-12）は普通の JSON なので、どの言語でも、JSON Schema のライブラリでパネル定義を検査できます。YAML を読んでデータにしてから、JSON Schema で検査します。
 
-ファイルを検査するコードと、両アプリで共通の編集画面の部品は、後でこのリポジトリに足します。
+### 検査と YAML の書き出し（`masumel`）
+
+仕様 10 章の検査（JSON Schema の規則と、Schema で表せない木の規則）を、JSON Schema の検査器を使わずに書いた関数です。依存はありません。結果は文ではなく「どこで・何が」の形（`MasumelIssue`）で返すので、読める文にするのはアプリです（仕様 10.3）。
+
+```js
+import { parse } from 'yaml'
+import { checkMasumel, serializeMasumel } from 'masumel'
+
+const result = checkMasumel(parse(text), {
+  app: 'libra', // または 'esuna'
+  locales: ['ja', 'en'],
+  standardBases: ['libra-standard/3'],
+  isKnownIcon: (name) => myIcons.has(name),
+})
+if (result.doc) {
+  // result.warnings を伝えてから使う。書き出すときは serializeMasumel(result.doc)
+} else {
+  // result.errors を、アプリの言葉で読める文にして伝える
+}
+```
+
+編集の関数（`addPanel`・`movePanel`・`removePanel`・`resetScreen`・`standardAdditions` など）も、ここから読めます。
+
+### 編集画面の部品（`masumel/editor`）
+
+介助者メニューの編集画面（仕様 11.1）の、Solid の部品です。JSX のまま配るので、アプリは Vite と vite-plugin-solid でビルドします（`solid-js` はアプリが持つ）。見た目は `masumel/editor.css` で、色はアプリが `--mm-text`・`--mm-primary-bg` などの変数で合わせます。
+
+```tsx
+import { PanelEditor } from 'masumel/editor'
+import 'masumel/editor.css'
+
+<PanelEditor
+  app="libra"
+  uiLocale="ja"
+  doc={savedOrStandard}
+  standard={standardTree}
+  check={checkForThisApp}
+  describe={describeIssue}
+  save={(doc) => saveOrReset(doc)} // null なら標準ツリーに戻す
+  fixedLabels={(screen, isRoot) => (isRoot ? ['緊急', 'もう一度', 'はい', 'いいえ'] : ['戻る', '緊急'])}
+  isLocked={(screenId, panel) => false}
+  addableTypes={['phrase', 'screen']}
+  urgent
+/>
+```
+
+vitest で部品を使うテストを書くときは、アプリの `package.json` の `dependencies` に masumel があれば、vite-plugin-solid が JSX を変換します。
 
 ## ライセンス
 

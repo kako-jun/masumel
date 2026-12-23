@@ -1,0 +1,408 @@
+// 編集画面の部品(src/editor)。libra(並び順・赤フラグ)と esuna(9 マスの番号)の両方で描いて操作する。
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render } from '@solidjs/testing-library'
+import { createSignal } from 'solid-js'
+import { checkMasumel, type MasumelApp, type MasumelDoc, type MasumelIssue } from '../src/index.js'
+import { PanelEditor, editorMessages, type PanelEditorProps } from '../src/editor/index.js'
+
+afterEach(cleanup)
+
+function libraDoc(): MasumelDoc {
+  return {
+    format: 'masumel/1',
+    app: 'libra',
+    base: 'libra-standard/2',
+    locale: 'ja',
+    screens: [
+      {
+        id: 'home',
+        title: 'ホーム',
+        panels: [
+          { type: 'screen', to: 'reply', label: '返事' },
+          { type: 'screen', to: 'requests', label: '要望' },
+        ],
+      },
+      {
+        id: 'reply',
+        title: '返事',
+        panels: [
+          { type: 'phrase', id: 'continue', label: '続けて', text: '続けてください。' },
+          { type: 'phrase', id: 'wait', label: '待って', text: '待ってください。', icon: 'wait' },
+        ],
+      },
+      {
+        id: 'requests',
+        title: '要望',
+        panels: [
+          { type: 'phrase', id: 'help', label: '助けて', text: '助けてください。', urgent: true },
+        ],
+      },
+    ],
+  }
+}
+
+function esunaDoc(): MasumelDoc {
+  return {
+    format: 'masumel/1',
+    app: 'esuna',
+    base: 'esuna-standard/1',
+    locale: 'ja',
+    screens: [
+      {
+        id: 'main',
+        title: 'メインメニュー',
+        kind: 'MAIN',
+        panels: [
+          { pos: 1, type: 'screen', to: 'settings', label: '設定' },
+          { pos: 2, type: 'empty' },
+        ],
+      },
+      {
+        id: 'settings',
+        title: '設定',
+        kind: 'M',
+        panels: [{ pos: 2, type: 'builtin', name: 'caregiver-menu', label: '介助者メニュー' }],
+      },
+    ],
+  }
+}
+
+const describeIssue = (issue: MasumelIssue) =>
+  `${issue.screen?.id ?? ''}:${issue.panel ?? ''}:${issue.code}。`
+
+function mount(app: MasumelApp, initial: MasumelDoc, extra: Partial<PanelEditorProps> = {}) {
+  const [doc, setDoc] = createSignal(initial)
+  const saved: (MasumelDoc | null)[] = []
+  const check = (d: MasumelDoc) =>
+    checkMasumel(d, {
+      app,
+      locales: ['ja'],
+      standardBases: [initial.base],
+      isKnownIcon: () => true,
+    })
+  const view = render(() => (
+    <PanelEditor
+      app={app}
+      uiLocale="ja"
+      doc={doc()}
+      standard={initial}
+      check={check}
+      describe={describeIssue}
+      save={(next) => {
+        saved.push(next)
+        setDoc(next ?? initial)
+        return true
+      }}
+      fixedLabels={(_screen, isRoot) =>
+        app === 'libra'
+          ? isRoot
+            ? ['緊急', 'もう一度', 'はい', 'いいえ']
+            : ['戻る', '緊急']
+          : isRoot
+            ? ['一時停止', '画面案内']
+            : ['戻る', '一時停止', '画面案内']
+      }
+      {...extra}
+    />
+  ))
+  const editor = view.container.querySelector('.mm-editor') as HTMLElement
+  const openScreen = (name: string) =>
+    fireEvent.click(
+      Array.from(editor.querySelectorAll('.mm-screen-button')).find(
+        (b) => b.getAttribute('aria-label') === name,
+      ) as HTMLElement,
+    )
+  const openPanel = (label: string) =>
+    fireEvent.click(
+      Array.from(editor.querySelectorAll('.mm-panel-button')).find(
+        (b) => b.querySelector('.mm-row-label')?.textContent === label,
+      ) as HTMLElement,
+    )
+  const rows = () =>
+    Array.from(editor.querySelectorAll('.mm-panel-row')).map(
+      (row) =>
+        `${row.querySelector('.mm-position')?.textContent}:${row.querySelector('.mm-row-label')?.textContent}`,
+    )
+  return { editor, saved, doc, openScreen, openPanel, rows }
+}
+
+describe('PanelEditor: libra', () => {
+  it('画面の一覧 → 画面のパネル。固定マスは先頭に灰色で出て、押せない', () => {
+    const { editor, openScreen, rows } = mount('libra', libraDoc())
+    expect(
+      Array.from(editor.querySelectorAll('.mm-screen-button')).map((b) =>
+        b.getAttribute('aria-label'),
+      ),
+    ).toEqual(['ホーム', '返事', '要望'])
+    openScreen('返事')
+    expect(rows()).toEqual(['1 番目:戻る', '2 番目:緊急', '3 番目:続けて', '4 番目:待って'])
+    expect(editor.querySelectorAll('.mm-fixed button')).toHaveLength(0)
+    expect(editor.textContent).toContain('空きは 4 マスです。')
+  })
+
+  it('消せないパネルは灰色で、開けず、動かせない', () => {
+    const { editor, openScreen } = mount('libra', libraDoc(), {
+      isLocked: (_s, p) => p.type === 'phrase' && p.id === 'continue',
+    })
+    openScreen('返事')
+    const locked = editor.querySelector('.mm-locked') as HTMLElement
+    expect(locked.querySelector('.mm-panel-button')?.hasAttribute('disabled')).toBe(true)
+    expect(locked.querySelector('.mm-move-up')).toBeNull()
+    expect(locked.textContent).toContain('変えられない')
+  })
+
+  it('表示名と伝える文を直して保存する。絵の付いたパネルは表示名を変えると絵が外れる', () => {
+    const { editor, saved, openScreen, openPanel } = mount('libra', libraDoc())
+    openScreen('返事')
+    openPanel('待って')
+    expect(editor.textContent).toContain('絵が付いています。')
+    fireEvent.input(editor.querySelector('.mm-label') as HTMLElement, {
+      target: { value: 'ちょっと待って' },
+    })
+    expect(editor.textContent).not.toContain('絵が付いています。')
+    expect(editor.textContent).toContain('保存していない変更があります。')
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved).toHaveLength(1)
+    expect(saved[0]?.screens[1].panels[1]).toEqual({
+      type: 'phrase',
+      id: 'wait',
+      label: 'ちょっと待って',
+      text: '待ってください。',
+    })
+    expect(editor.textContent).toContain('保存しました。')
+  })
+
+  it('赤フラグは urgent を渡したときだけ出て、付け外しできる', () => {
+    const plain = mount('libra', libraDoc())
+    plain.openScreen('要望')
+    plain.openPanel('助けて')
+    expect(plain.editor.querySelector('.mm-urgent-toggle')).toBeNull()
+    cleanup()
+    const { editor, saved, openScreen, openPanel } = mount('libra', libraDoc(), { urgent: true })
+    openScreen('要望')
+    openPanel('助けて')
+    const toggle = editor.querySelector('.mm-urgent-toggle') as HTMLInputElement
+    expect(toggle.checked).toBe(true)
+    expect(editor.querySelector('.mm-urgent-note')?.textContent).toBe('押すと緊急になります。')
+    fireEvent.click(toggle)
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[2].panels[0]).toEqual({
+      type: 'phrase',
+      id: 'help',
+      label: '助けて',
+      text: '助けてください。',
+    })
+  })
+
+  it('検査でエラーがあれば保存しない。理由を出す', () => {
+    const { editor, saved, openScreen, openPanel } = mount('libra', libraDoc())
+    openScreen('要望')
+    openPanel('助けて')
+    fireEvent.input(editor.querySelector('.mm-text') as HTMLElement, { target: { value: '' } })
+    expect(editor.textContent).toContain('伝える文を書いてください。')
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved).toHaveLength(0)
+    expect(editor.querySelector('[role="alert"]')?.textContent).toContain('保存しませんでした')
+    expect(editor.querySelector('.mm-issues-error')?.textContent).toContain('requests:1:notText。')
+  })
+
+  it('パネルを足す: 種類を選ぶと新しいパネルの編集へ進む。insertIndex の位置に入る', () => {
+    const { editor, openScreen, rows } = mount('libra', libraDoc(), {
+      insertIndex: () => 0,
+      addableTypes: ['phrase', 'keyboard'],
+    })
+    openScreen('返事')
+    fireEvent.click(editor.querySelector('.mm-add') as HTMLElement)
+    expect(
+      Array.from(editor.querySelectorAll('.mm-type-button')).map((b) =>
+        b.getAttribute('data-type'),
+      ),
+    ).toEqual(['phrase', 'keyboard'])
+    fireEvent.click(editor.querySelector('.mm-type-button[data-type="phrase"]') as HTMLElement)
+    fireEvent.input(editor.querySelector('.mm-label') as HTMLElement, { target: { value: '水' } })
+    fireEvent.click(editor.querySelector('.mm-back') as HTMLElement)
+    expect(rows().slice(2)).toEqual(['3 番目:水', '4 番目:続けて', '5 番目:待って'])
+  })
+
+  it('消すは 2 回押しで、変更を捨てると保存してあるパネルに戻る', () => {
+    const { editor, openScreen, openPanel, rows } = mount('libra', libraDoc())
+    openScreen('返事')
+    openPanel('待って')
+    const remove = () => editor.querySelector('.mm-remove .mm-danger') as HTMLElement
+    fireEvent.click(remove())
+    expect(editor.querySelector('.mm-remove')?.textContent).toContain('このパネルを消します。')
+    fireEvent.click(remove())
+    expect(rows()).toEqual(['1 番目:戻る', '2 番目:緊急', '3 番目:続けて'])
+    for (let i = 0; i < 2; i += 1)
+      fireEvent.click(editor.querySelector('.mm-discard .mm-danger') as HTMLElement)
+    expect(rows()).toEqual(['1 番目:戻る', '2 番目:緊急', '3 番目:続けて', '4 番目:待って'])
+  })
+
+  it('全部の画面を標準に戻すと、null で保存する', () => {
+    const { editor, saved } = mount('libra', libraDoc())
+    for (let i = 0; i < 2; i += 1)
+      fireEvent.click(editor.querySelector('.mm-reset-all .mm-danger') as HTMLElement)
+    expect(saved).toEqual([null])
+  })
+
+  it('下書きの置き場を渡すと、編集画面を作り直しても変更が残る', () => {
+    const [draft, setDraft] = createSignal<MasumelDoc | null>(null)
+    const first = mount('libra', libraDoc(), { draft: { get: draft, set: setDraft } })
+    first.openScreen('返事')
+    first.openPanel('待って')
+    fireEvent.input(first.editor.querySelector('.mm-label') as HTMLElement, {
+      target: { value: 'まって' },
+    })
+    cleanup()
+    const second = mount('libra', libraDoc(), { draft: { get: draft, set: setDraft } })
+    expect(second.editor.textContent).toContain('保存していない変更があります。')
+    second.openScreen('返事')
+    expect(second.rows()).toContain('4 番目:まって')
+  })
+
+  it('base が標準より古いと、標準に増えたパネルを出して足せる', () => {
+    const doc = libraDoc()
+    doc.base = 'libra-standard/1'
+    doc.screens[2].panels = []
+    const [current] = createSignal(doc)
+    const standard = libraDoc()
+    const view = render(() => (
+      <PanelEditor
+        app="libra"
+        uiLocale="ja"
+        doc={current()}
+        standard={standard}
+        check={(d) =>
+          checkMasumel(d, {
+            app: 'libra',
+            locales: ['ja'],
+            standardBases: ['libra-standard/1', 'libra-standard/2'],
+            isKnownIcon: () => true,
+          })
+        }
+        describe={describeIssue}
+        save={() => true}
+        fixedLabels={() => []}
+      />
+    ))
+    const additions = view.container.querySelector('.mm-additions') as HTMLElement
+    expect(additions.textContent).toContain('libra-standard/1')
+    expect(additions.textContent).toContain('要望 に「助けて」')
+    fireEvent.click(additions.querySelector('.mm-add-addition') as HTMLElement)
+    expect(view.container.querySelector('.mm-additions')?.textContent).toContain(
+      '足せるパネルはありません。',
+    )
+  })
+})
+
+describe('PanelEditor: esuna', () => {
+  it('9 マスの番号の順に、固定マス(MAIN は 8・9、M は 1・8・9)と空きマスを出す', () => {
+    const { editor, openScreen, rows } = mount('esuna', esunaDoc(), {
+      addableTypes: ['phrase', 'screen', 'empty'],
+    })
+    openScreen('メインメニュー')
+    expect(rows()).toEqual([
+      '1 番:設定',
+      '2 番:空きマス',
+      '3 番:空きマス',
+      '4 番:空きマス',
+      '5 番:空きマス',
+      '6 番:空きマス',
+      '7 番:空きマス',
+      '8 番:一時停止',
+      '9 番:画面案内',
+    ])
+    fireEvent.click(editor.querySelector('.mm-back') as HTMLElement)
+    openScreen('設定')
+    expect(rows()[0]).toBe('1 番:戻る')
+    expect(rows().slice(-2)).toEqual(['8 番:一時停止', '9 番:画面案内'])
+  })
+
+  it('空きマスを押すと、そのマスにパネルを足す', () => {
+    const { editor, saved, openScreen } = mount('esuna', esunaDoc())
+    openScreen('設定')
+    const free = Array.from(editor.querySelectorAll('.mm-panel-row')).find((row) =>
+      row.textContent?.startsWith('5 番'),
+    ) as HTMLElement
+    fireEvent.click(free.querySelector('button') as HTMLElement)
+    fireEvent.click(editor.querySelector('.mm-type-button[data-type="phrase"]') as HTMLElement)
+    fireEvent.input(editor.querySelector('.mm-label') as HTMLElement, {
+      target: { value: 'あいさつ' },
+    })
+    fireEvent.input(editor.querySelector('.mm-text') as HTMLElement, {
+      target: { value: 'こんにちは。' },
+    })
+    expect(editor.querySelector('.mm-urgent-toggle')).toBeNull()
+    fireEvent.click(editor.querySelector('.mm-save') as HTMLElement)
+    expect(saved[0]?.screens[1].panels).toEqual([
+      { pos: 2, type: 'builtin', name: 'caregiver-menu', label: '介助者メニュー' },
+      { pos: 5, type: 'phrase', id: 'custom-1', label: 'あいさつ', text: 'こんにちは。' },
+    ])
+  })
+})
+
+describe('言葉', () => {
+  it('文は「。」で終わり、ボタンと見出しの名前は句読点で終わらない(日本語)', () => {
+    const m = editorMessages('ja')
+    const sentences = [
+      m.lead,
+      m.unsaved,
+      m.savedNow,
+      m.saveFailed,
+      m.discardWarning,
+      m.notSaved,
+      m.screensLead,
+      m.resetAllWarning,
+      m.full,
+      m.resetScreenWarning,
+      m.addLead,
+      m.typeLockedScreen,
+      m.labelHint,
+      m.labelMissing,
+      m.textMissing,
+      m.urgentNote,
+      m.iconNote,
+      m.lockedNote,
+      m.removeWarning,
+      m.removeWarningScreens(2),
+      m.additionsLead('a', 'b'),
+      m.additionsNone,
+      m.additionScreens(1),
+      m.additionFull,
+      m.freeCells(2),
+      ...Object.values(m.typeHelp),
+    ]
+    for (const s of sentences) expect(s.endsWith('。'), s).toBe(true)
+    const names = [
+      m.save,
+      m.discard,
+      m.cancel,
+      m.resetAll,
+      m.backToScreens,
+      m.addPanel,
+      m.addHere,
+      m.moveUp,
+      m.moveDown,
+      m.remove,
+      m.resetScreen,
+      m.addTitle,
+      m.panelHeading,
+      m.labelField,
+      m.textField,
+      m.urgentField,
+      m.addAddition,
+      m.additionsDone,
+      ...Object.values(m.types),
+    ]
+    for (const s of names) expect(/[。、．，.,！!？?]$/.test(s), s).toBe(false)
+    // 「その」のような、何を指すかを読み手が探す言い方をしない
+    for (const s of [...sentences, ...names]) expect(s, s).not.toContain('その')
+  })
+
+  it('英語の言葉は、日本語と同じ項目を持つ', () => {
+    expect(Object.keys(editorMessages('en')).sort()).toEqual(
+      Object.keys(editorMessages('ja')).sort(),
+    )
+    expect(editorMessages('fr')).toBe(editorMessages('ja'))
+  })
+})
