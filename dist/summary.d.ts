@@ -33,6 +33,8 @@ export interface MasumelChanges {
 }
 /** パネル定義のあらまし(仕様 11.2) */
 export declare function summarizeMasumel(doc: MasumelDoc): MasumelSummary;
+/** キーの順に左右されない JSON の文字列(同じ中身のパネル定義を同じと比べるため) */
+export declare function stableStringify(value: unknown): string;
 /**
  * 今のパネル定義(current)を、取り込むパネル定義(incoming)に置き換えると変わること(仕様 11.2)。
  * 画面は id で対応させる。どちらもルート画面からたどれる画面だけを比べる(たどれない画面はアプリが使わないため)

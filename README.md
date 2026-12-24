@@ -11,7 +11,7 @@ The name masumel (マスメル) comes from the Japanese マス目 (masume, the s
 - [esuna](https://github.com/kako-jun/esuna): an entertainment app for blind people (9 cells per screen).
 - [libra](https://github.com/kako-jun/libra): a communication app for bedridden people, operated with a single switch by automatic scanning (8 cells per screen).
 
-Both apps draw their menu screens (the tree of screens) from a panel definition in this format and have the shared editor in their caregiver menu. A panel definition file can be exported and imported on the data tab of the caregiver menu, and given to family members or other users (spec 11.2).
+Both apps draw their menu screens (the tree of screens) from a panel definition in this format and have the shared editor in their caregiver menu. A panel definition file can be saved and loaded in the editor of the caregiver menu, and given to family members or other users (spec 11.2).
 
 ## Public page
 
@@ -162,6 +162,8 @@ import 'masumel/editor.css'
   urgent
 />
 ```
+
+With `file`, "Save to file" and "Load" appear under the grid (spec 11.2). The app only passes the file name (`name`), the check of a chosen file (`read`) and the replacement (`apply`). With `icon`, a picture can be shown in panel cells.
 
 An app that can add `builtin` puts `builtin` in `addableTypes` and passes the features that can be chosen, like `builtins={[{ name: 'read-time', label: 'Read the time' }]}` ("Kinds that can be added" in 11.1 of the spec). An app that can add the message board (`bbs`) puts `bbs` in `addableTypes` and passes the boards it knows, like `bbsBoards={[{ id: 'github-9731ab06', name: 'Chat' }]}` ("Boards of the message board" in 11.1 of the spec).
 

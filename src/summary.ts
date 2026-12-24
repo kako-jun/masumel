@@ -61,9 +61,18 @@ export function summarizeMasumel(doc: MasumelDoc): MasumelSummary {
   }
 }
 
+/** キーの順に左右されない JSON の文字列(同じ中身のパネル定義を同じと比べるため) */
+export function stableStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  )
+}
+
 /** 画面の中身を比べるための文字列(パネルは見える順に並べる) */
 function screenShape(doc: MasumelDoc, screen: ScreenDef): string {
-  return JSON.stringify([screen.title, screen.kind ?? null, orderedPanels(doc, screen)])
+  return stableStringify([screen.title, screen.kind ?? null, orderedPanels(doc, screen)])
 }
 
 /**

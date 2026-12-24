@@ -62,6 +62,13 @@ export declare function movePanel(doc: MasumelDoc, screenId: string, index: numb
     doc: MasumelDoc;
     index: number;
 };
+/**
+ * 画面の index 番目のパネルを、選んだマスへ動かす(編集画面の「移動」)。
+ * libra の to は見える順の添字(空きマスを選んだら末尾)で、間のパネルは 1 つずつずれる。
+ * esuna の to はマスの番号で、そのマスにあるパネル(空きマス)と入れ替える。
+ * 動かせないとき(消せないパネル isLocked や固定マスが関わるとき、同じマスを選んだとき)は null
+ */
+export declare function placePanel(doc: MasumelDoc, screenId: string, index: number, to: number, isLocked?: LockedPanel): MasumelDoc | null;
 /** 画面の空いているマスの数(libra は置けるパネルの残り、esuna は空きマスと書いていないマス) */
 export declare function freeSlots(doc: MasumelDoc, screenId: string): number;
 /**

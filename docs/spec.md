@@ -564,38 +564,35 @@ Both apps put an editor that looks and works the same in their caregiver menu. T
 
 The flow:
 
-1. Choose the screen to fix from the list of screens. The list is the tree followed from the root screen through `screen` panels, indented by depth under the root screen.
-2. The panels of the chosen screen appear in the order of their positions: in libra, the fixed cells and then the panels in order; in esuna, cells 1 to 9. Fixed cells are shown in grey and cannot be pressed.
-3. Choose a panel to change its name, sentence or kind; move it forward or back (libra swaps it with the next panel, esuna with the cell of the next number); or remove it (in esuna the cell becomes an empty cell).
-4. Add a new panel to a screen with room. In esuna, choose an empty cell and the panel goes there.
-5. Press Save. Before saving, the file goes through the checks in section 10. If there is an error, the editor shows the reasons and does not save. Warnings are shown, and the file can still be saved.
+1. The root screen is shown as the same grid as the user's screen: in libra, the fixed cells and then the panels in order (2 columns in portrait); in esuna, the same 9 positions the user sees. Fixed cells are grey and cannot be pressed.
+2. Pressing a panel cell replaces the grid with the screen that edits that panel (nothing is added below). Change its name, sentence or kind, and "Done" returns to the grid.
+3. To go to a screen below, press "Open" on a `screen` panel; the fixed "Back" cell goes up.
+4. "Move" asks for the destination cell on the grid (libra shifts the panels in between; esuna swaps with the chosen cell). "Remove" takes two presses (in esuna the cell becomes an empty cell).
+5. Pressing an empty cell lets you choose a kind and add a new panel.
+6. Changes are a draft, saved by "Apply". While the checks in section 10 find an error, "Apply" cannot be pressed, the reason is shown briefly and the cell is marked. A warning is shown in one short line and the draft can still be applied. "Undo" takes two presses (a press right after the first one, and key repeat, are ignored).
+
+The editor has no explanatory text. Why a file cannot be read, and why a draft cannot be applied, is shown briefly only when it happens.
 
 Rules:
 
-- **Panels that cannot be changed.** In the file they stay ordinary panels with no mark. The app decides which panels cannot be changed; the editor shows them in grey like the fixed cells, and they cannot be changed, moved or removed (example: "Continue", "Stop" and "Change" on libra's reply screen). Other panels are not swapped with them either. Such a panel cannot be removed directly, and it cannot be removed together with a screen either: a `screen` panel cannot be removed when the screen it goes to, or a screen under that screen, has a panel that cannot be changed. The editor does not show "Remove" for such a `screen` panel and says why it cannot be removed (example: "Reply" on libra's Home cannot be removed, because the reply screen has "Continue", "Stop" and "Change").
+- **Panels that cannot be changed.** In the file they stay ordinary panels with no mark. The app decides which panels cannot be changed; the editor shows them in grey like the fixed cells, and they cannot be changed, moved or removed (example: "Continue", "Stop" and "Change" on libra's reply screen). Other panels are not swapped with them either. Such a panel cannot be removed directly, and it cannot be removed together with a screen either: a `screen` panel cannot be removed when the screen it goes to, or a screen under that screen, has a panel that cannot be changed. The editor disables "Remove" for such a `screen` panel (example: "Reply" on libra's Home cannot be removed, because the reply screen has "Continue", "Stop" and "Change").
 - **The red flag (libra's `urgent`).** A switch appears when a phrase is opened. The editor is only in the caregiver menu, so only caregivers can set or clear it (8.2).
 - **Kinds that can be added.** The app decides. libra can add `phrase`, `screen`, `keyboard`, `pattern` and `bbs`, and cannot add `builtin` (many `builtin` names overlap in role with fixed cells or other entries; 8.3). Adding a `screen` panel also makes the empty screen it goes to (with an id that does not clash, such as `screen-1`). A new `phrase` gets an id such as `custom-1` that does not clash with the phrases on that screen. An app that can add `builtin` decides which features can be chosen and passes them to the editor. When a `builtin` panel is opened, the editor shows a "Feature it runs when pressed" field, where the feature (`name`) is chosen. A new `builtin` panel gets the first of those features that is not yet in the file, and its name becomes that feature's name. When every feature that can be chosen is already in the file, it gets the first feature that can be chosen (so two panels run the same feature; it can be chosen again later). For a panel whose current feature is not among those that can be chosen (for example, one from an imported file), the field shows the current feature first, by its `name`, with a note that it is not in the list of features that can be chosen. When the feature is chosen again and the panel's name is still the previous feature's name or empty, the name becomes the new feature's name. A name the caregiver wrote is kept.
 - **Boards of the message board (`bbs`).** An app that can add `bbs` passes the boards it knows (the boards of the standard tree) to the editor. A new `bbs` panel has all the boards passed (but at most 6: when the app passes more than 6, it has only the first 6). When a `bbs` panel is opened, a "Boards to read" field lists the current boards and the boards the app knows that are not there now, and they can be put in or taken off (a board put in is added at the end; the last one cannot be taken off; with 6 boards, no other board can be put in until one is taken off). A current board the app does not know (for example, one from an imported file) has a note that the app does not know it. The editor does not change a board's `id` or `name` (the owner creates boards on the server; caregivers do not; 6.4).
-- **What removing removes.** Removing a `screen` panel also removes the screen it goes to and the screens under that screen. Before removing, the editor says how many screens go with it.
+- **What removing removes.** Removing a `screen` panel also removes the screen it goes to and the screens under that screen. When they have panels, the text of the second press says how many screens go with it.
 - **Changing the kind.** The name stays. A `screen` panel whose screen has panels cannot change its kind (remove the panels of that screen first).
 - **Pictures (`icon`).** Changing the name of a panel with a picture removes the picture (the picture would no longer match the words).
-- **Reset to standard.** There are two: "Reset this screen to standard" for each screen, and "Reset all screens to standard". Resetting a screen makes its panels the same as in the standard tree, adds from the standard tree the screens it goes to that are not in the file, and removes screens that can no longer be reached. Resetting all removes the saved panel definition and opens the standard tree.
-- **Panels added to the standard.** When the file's `base` has the same name as the current standard tree and an older version, a list appears under the list of screens (12.2). When the version is the same, newer or cannot be read, the list does not appear (so that "Checked" never makes `base` older).
-- **Unused screens.** Screens that cannot be reached from the root screen (an imported file may have them) do not appear on the panel screens (a warning in section 10). The editor says how many there are, and "Remove unused screens" removes them with their panels.
+- **Reset to standard.** There are two: "Reset this screen" and "Reset all screens". Before resetting, the grid as it will be is shown with the changing cells coloured (several screens are paged left and right). Resetting a screen makes its panels the same as in the standard tree, adds from the standard tree the screens it goes to that are not in the file, and removes screens that can no longer be reached. Resetting all removes the saved panel definition and opens the standard tree.
+- **Panels added to the standard.** When the file's `base` has the same name as the current standard tree and an older version and there are panels to add, a "New panels" button appears (12.2). Each panel is shown on the grid as it would be after adding. When the version is the same, newer or cannot be read, the button does not appear (so that "Do not show again" never makes `base` older).
+- **Unused screens.** Screens that cannot be reached from the root screen (an imported file may have them) do not appear on the panel screens (a warning in section 10). The editor shows "Remove unused screens" with their number on the root screen, and it removes them with their panels.
 
 ### 11.2 Importing a shared file
 
-Besides moving to a new device, panel definition files are given to family members or other users, or written by an AI agent for a user. The app imports such a file on the data tab of the caregiver menu. The flow is the same in both apps.
+Besides moving to a new device, panel definition files are given to family members or other users, or written by an AI agent for a user. Saving and loading are under the grid of the editor (the same in both apps). They are not shown while there is a draft. If there is a draft when the preview of a loaded file appears, it says briefly that the unapplied changes will be lost.
 
-1. When a file is chosen, the app runs the checks in section 10. If there is an error, the app keeps the current panel definition and shows the result messages. When there are many result messages, the app may show only the first ones and say how many more there are. A file for the other app (a different `app`) is stopped first, and the app says which app the file is for.
-2. If there is no error, the app asks for confirmation before replacing anything. The confirmation says:
-   - The file's name and who made it (`title` and `author` in `meta`, only when written).
-   - Which language's panels are replaced (`locale`).
-   - The standard tree it was made from (`base`), and how it relates to the app's standard tree (the table below).
-   - The number of screens and panels: the screens that can be reached from the root screen, and the panels other than empty cells on those screens.
-   - What changes from the current panel definition of the same language: the number of screens added, screens removed, and screens whose contents (title, kind, panels) change. Screens are matched by id, and only screens that can be reached from the root screen are compared on both sides. When everything is the same, the app says so.
-   - The warnings of the checks.
-3. Choosing "Yes" replaces the panel definition of that language with the file's contents and saves it. Choosing "No" changes nothing. So that nothing is replaced by mistake, "No" is selected when the confirmation appears.
+1. When a file is chosen, the app runs the checks in section 10. If there is an error, the app keeps the current panel definition and shows the first few result messages and how many more there are. A file for the other app (a different `app`) is stopped first, and the app says which app the file is for.
+2. If there is no error, the grid as it will be after loading is shown, with the changing cells coloured. When several screens change (contents change, are added or are removed), they are paged left and right. Screens are matched by id, and only screens that can be reached from the root screen are compared (`compareMasumel`). When the file's language differs from the one shown, the language's name is added. Warnings of the checks are shown briefly.
+3. "Load" replaces the panel definition of that language with the file's contents and saves it. "Cancel" changes nothing. So that nothing is replaced by mistake, "Cancel" is selected when the confirmation appears.
 4. If saving fails, the app keeps the current panel definition and says that it could not save.
 
 Importing does not change settings (scanning speed, text size, voice and so on; the start of section 11). The app does not fix the contents of a user file on its own either (for example, `base` is saved as written in the file).
@@ -604,12 +601,12 @@ What differs by how `base` relates to the app's standard tree:
 
 | Relation | What the app does |
 |---|---|
-| Same name, same version | The confirmation says the file is the same version as the current standard tree |
-| Same name, the file's version is older | The file can be imported. The confirmation says that after importing, "panels added to the standard" (11.1, 12.2) appears in the editor, where new panels can be chosen and added |
-| Same name, the file's version is newer than every version the app knows | A warning (10.4). The file can be imported. The app says the file was made with a newer version of the app, that "panels added to the standard" cannot be offered, and that importing after updating the app compares correctly. A file that uses kinds or names added in the newer version fails the checks in section 10 and cannot be imported (12.1) |
+| Same name, same version | Nothing is said |
+| Same name, the file's version is older | The file can be loaded. After loading, "New panels" (11.1, 12.2) appears in the editor |
+| Same name, the file's version is newer than every version the app knows | A warning (10.4). The file can be loaded. A file that uses kinds or names added in the newer version fails the checks in section 10 and cannot be loaded (12.1) |
 | A version the app does not know (and not newer) | A warning (10.4) |
 
-The summary and the changes in the confirmation are counted by `summarizeMasumel` and `compareMasumel` in this repository (`src/summary.ts`), and the relation of `base` is found by `baseRelation` (`src/base.ts`). Both apps use the same functions. The app turns them into sentences (10.3).
+The changing screens are found by `compareMasumel` in this repository (`src/summary.ts`), and the relation of `base` by `baseRelation` (`src/base.ts`). `summarizeMasumel` counts a file's screens and panels. The app turns results into sentences (10.3).
 
 ## 12. Versions
 

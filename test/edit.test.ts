@@ -13,6 +13,7 @@ import {
   newPhraseId,
   newScreenId,
   panelKey,
+  placePanel,
   canRemovePanel,
   isOlderBase,
   removePanel,
@@ -337,5 +338,49 @@ describe('defaultBuiltinName', () => {
     expect(defaultBuiltinName(doc, ['caregiver-menu', 'timer'])).toBe('timer')
     expect(defaultBuiltinName(doc, ['caregiver-menu'])).toBe('caregiver-menu')
     expect(defaultBuiltinName(doc, [])).toBeUndefined()
+  })
+})
+
+describe('placePanel(編集画面の「移動」)', () => {
+  it('libra: 前へも後ろへも、間のパネルの順を保ったまま入る', () => {
+    const doc = libra()
+    expect(labels(placePanel(doc, 'reply', 0, 2)!, 'reply')).toEqual(['待って', 'その他', '続けて'])
+    expect(labels(placePanel(doc, 'reply', 2, 0)!, 'reply')).toEqual(['その他', '続けて', '待って'])
+    expect(labels(doc, 'reply')).toEqual(['続けて', '待って', 'その他'])
+  })
+
+  it('libra: 固定パネルをまたぐ移動は null', () => {
+    const doc = libra()
+    expect(placePanel(doc, 'reply', 2, 0, locked)).toBeNull()
+  })
+
+  it('esuna: 選んだマスのパネルと入れ替える', () => {
+    const moved = placePanel(esuna(), 'main', 0, 2)!
+    expect(findScreen(moved, 'main')!.panels.map((p) => [p.pos, p.type])).toEqual([
+      [1, 'builtin'],
+      [2, 'screen'],
+      [3, 'empty'],
+    ])
+  })
+
+  it('esuna: 固定マス・固定パネル・同じマスは null', () => {
+    const doc = esuna()
+    // MAIN の 8 番は固定マス
+    expect(placePanel(doc, 'main', 0, 8)).toBeNull()
+    expect(placePanel(doc, 'main', 0, 1)).toBeNull()
+    const fixed = (_s: string, p: PanelDef) => p.type === 'builtin'
+    expect(placePanel(doc, 'main', 1, 3, fixed)).toBeNull()
+    expect(placePanel(doc, 'main', 0, 2, fixed)).toBeNull()
+  })
+
+  it('下の画面へ進むパネルを動かしても、下の画面は残る', () => {
+    const moved = placePanel(libra(), 'home', 0, 1)!
+    expect(screenOutline(moved).map((i) => i.screen.id)).toEqual([
+      'home',
+      'requests',
+      'reply',
+      'replyMore',
+    ])
+    expect(moved.screens).toHaveLength(libra().screens.length)
   })
 })

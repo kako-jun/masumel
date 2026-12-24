@@ -22,7 +22,7 @@ AI エージェントなどのプログラムが、利用者の代わりにパ�
 2. JSON Schema で、書いたファイルの構造を検査する。
 3. JSON Schema で表せない規則（仕様 10.4 の「見ない」の行）を、仕様のとおりに確かめる。アプリは取り込むときに全部の規則を検査し、エラーがあるファイルは取り込みません。
 
-書いたファイルは、アプリ（libra・esuna）の介助者メニューのデータタブで取り込みます。アプリは置き換える前に、ファイルのあらましと、今のパネルから変わることを示して確認します（仕様 11.2）。
+書いたファイルは、アプリ（libra・esuna）の介助者メニューの編集画面で読み込みます。アプリは置き換える前に、読み込んだ後のマス目と変わるマスを見せて確認します（仕様 11.2）。
 
 A program such as an AI agent that writes a panel definition for a user reads sections 3 to 9 of the specification, checks the structure with the JSON Schema, and follows the rules the schema cannot express (the rows marked "No" in section 10.4). The app checks every rule when it imports a file, and shows a summary and the changes before replacing anything (section 11.2).
 
