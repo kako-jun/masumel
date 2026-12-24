@@ -872,16 +872,22 @@ function GridView(props: {
         }}
       />
 
+      {/* 知らせは操作の列の外に置く(横向きでは上に全幅で出し、狭い右の列を縦に伸ばさない) */}
+      <Show when={props.notice || props.errorLines.length > 0 || props.warningLines.length > 0}>
+        <div class="mm-lines">
+          <Show when={props.notice}>
+            {(notice) => <Lines lines={notice().lines} error={notice().error} />}
+          </Show>
+          <Show when={props.errorLines.length > 0}>
+            <Lines lines={props.errorLines} error />
+          </Show>
+          <Show when={props.warningLines.length > 0}>
+            <Lines lines={props.warningLines} />
+          </Show>
+        </div>
+      </Show>
+
       <div class="mm-bottom">
-        <Show when={props.notice}>
-          {(notice) => <Lines lines={notice().lines} error={notice().error} />}
-        </Show>
-        <Show when={props.errorLines.length > 0}>
-          <Lines lines={props.errorLines} error />
-        </Show>
-        <Show when={props.warningLines.length > 0}>
-          <Lines lines={props.warningLines} />
-        </Show>
         <Show
           when={props.dirty}
           fallback={
@@ -1140,18 +1146,22 @@ function Preview(props: {
           )
         }}
       </Show>
+      <Show when={props.note || props.warnings?.length}>
+        <div class="mm-lines">
+          <Show when={props.note}>{(note) => <Lines lines={[note()]} error />}</Show>
+          <Show when={props.warnings?.length}>
+            <Lines
+              lines={[
+                ...(props.warnings as string[]).slice(0, ISSUES_SHOWN),
+                ...((props.warnings as string[]).length > ISSUES_SHOWN
+                  ? [props.m.more((props.warnings as string[]).length - ISSUES_SHOWN)]
+                  : []),
+              ]}
+            />
+          </Show>
+        </div>
+      </Show>
       <div class="mm-bottom">
-        <Show when={props.note}>{(note) => <Lines lines={[note()]} error />}</Show>
-        <Show when={props.warnings?.length}>
-          <Lines
-            lines={[
-              ...(props.warnings as string[]).slice(0, ISSUES_SHOWN),
-              ...((props.warnings as string[]).length > ISSUES_SHOWN
-                ? [props.m.more((props.warnings as string[]).length - ISSUES_SHOWN)]
-                : []),
-            ]}
-          />
-        </Show>
         <div class="mm-actions">
           <button type="button" class="mm-button mm-cancel" onClick={() => props.onCancel()}>
             {props.m.cancel}

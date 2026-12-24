@@ -51,6 +51,14 @@
   flex-direction: column;
 }
 
+.mm-lines {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--mm-gap);
+  min-width: 0;
+}
+
 .mm-top .mm-screen-title {
   flex: 1 1 6em;
   font-weight: 700;
@@ -338,6 +346,18 @@ button.mm-face:focus-visible {
 
   .mm-screen > .mm-top .mm-screen-title {
     flex: none;
+  }
+
+  .mm-screen:has(> .mm-lines) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'lines lines'
+      'grid top'
+      'grid bottom';
+  }
+
+  .mm-screen > .mm-lines {
+    grid-area: lines;
   }
 
   .mm-screen > .mm-pager {
