@@ -11,7 +11,7 @@ import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, 
 import { BBS_BOARDS, isRootScreen, layoutOf, panelCapacity, positionsOf } from '../apps.js';
 import { addPanel, addStandardPanel, canRemovePanel, changePanelType, defaultBuiltinName, findScreen, fixedPositions, isOlderBase, makePanel, orderedPanels, placePanel, removePanel, removeUnreachableScreens, removedScreenCount, resetScreen, sameDoc, screenOutline, setScreenTitle, standardAdditions, subtreeHasPanels, unreachableScreens, updatePanel, } from '../edit.js';
 import { serializeMasumel } from '../serialize.js';
-import { compareMasumel } from '../summary.js';
+import { compareMasumel, stableStringify } from '../summary.js';
 import { editorMessages } from './messages.js';
 /**
  * 新しい bbs パネルに入れる板。アプリが渡した板の先頭から、上限(BBS_BOARDS.max)までの写し。
@@ -22,6 +22,8 @@ function firstBoards(boards) {
 }
 /** 理由の一覧で、文を出す数。超えた分は数だけを言う */
 const ISSUES_SHOWN = 3;
+/** 2 回押しの 1 回目の直後、押しても数えない時間 */
+const TWO_STEP_GUARD_MS = 400;
 const DEFAULT_ADDABLE = ['phrase', 'screen'];
 export function PanelEditor(props) {
     const m = () => ({ ...editorMessages(props.uiLocale), ...props.messages });
@@ -45,6 +47,22 @@ export function PanelEditor(props) {
     const result = createMemo(() => props.check(doc()));
     const errorLines = () => {
         const errors = result().errors;
+        const lines = errors.slice(0, ISSUES_SHOWN).map((issue) => props.describe(issue));
+        if (errors.length > ISSUES_SHOWN)
+            lines.push(m().more(errors.length - ISSUES_SHOWN));
+        return lines;
+    };
+    /** 保存できるが気をつけること。短く 1 行で出す */
+    const warningLines = () => {
+        const warnings = result().warnings;
+        if (warnings.length === 0)
+            return [];
+        const rest = warnings.length > 1 ? ` ${m().more(warnings.length - 1)}` : '';
+        return [`${props.describe(warnings[0])}${rest}`];
+    };
+    /** そのパネルについての、保存できない理由 */
+    const panelErrorLines = (screenId, panel, index) => {
+        const errors = result().errors.filter((issue) => isAbout(issue, screenId, panel, index));
         const lines = errors.slice(0, ISSUES_SHOWN).map((issue) => props.describe(issue));
         if (errors.length > ISSUES_SHOWN)
             lines.push(m().more(errors.length - ISSUES_SHOWN));
@@ -123,14 +141,14 @@ export function PanelEditor(props) {
     };
     return (<section class="mm-editor" data-app={props.app} aria-label={m().editor} ref={(el) => (rootEl = el)}>
       <Show when={gridScreen()}>
-        {(screen) => (<GridView m={m()} app={props.app} doc={doc()} standard={props.standard} screen={screen()} fixedLabels={fixedOf(screen())} locked={locked} limits={props.limits} icon={props.icon} dirty={dirty()} errorLines={dirty() ? errorLines() : []} badPanels={dirty() ? result().errors : []} notice={notice()} file={props.file} savedDoc={props.doc} onNotice={setNotice} onEdit={edit} onSave={save} onDiscard={() => {
+        {(screen) => (<GridView m={m()} app={props.app} doc={doc()} standard={props.standard} screen={screen()} fixedLabels={fixedOf(screen())} locked={locked} limits={props.limits} icon={props.icon} dirty={dirty()} errorLines={dirty() ? errorLines() : []} warningLines={dirty() ? warningLines() : []} badPanels={dirty() ? result().errors : []} notice={notice()} file={props.file} savedDoc={props.doc} onNotice={setNotice} onEdit={edit} onSave={save} onDiscard={() => {
                 writeDraft(null);
                 setNotice(null);
             }} onGo={go}/>)}
       </Show>
 
       <Show when={editTarget()}>
-        {(target) => (<EditView m={m()} app={props.app} doc={doc()} screen={target().screen} panel={target().panel} index={target().index} isLocked={props.isLocked} types={props.addableTypes ?? DEFAULT_ADDABLE} builtins={props.builtins ?? []} bbsBoards={props.bbsBoards ?? []} newBuiltin={newBuiltin} urgent={props.urgent ?? false} asks={props.asks?.(target().screen.id) ?? []} limits={props.limits} errorLines={errorLines()} newPanelDefaults={props.newPanelDefaults} onDone={() => home(target().screen.id)} onOpenScreen={(id) => home(id)} onMove={() => go({ name: 'move', screenId: target().screen.id, index: target().index })} onEdit={edit}/>)}
+        {(target) => (<EditView m={m()} app={props.app} doc={doc()} screen={target().screen} panel={target().panel} index={target().index} isLocked={props.isLocked} types={props.addableTypes ?? DEFAULT_ADDABLE} builtins={props.builtins ?? []} bbsBoards={props.bbsBoards ?? []} newBuiltin={newBuiltin} urgent={props.urgent ?? false} asks={props.asks?.(target().screen.id) ?? []} limits={props.limits} errorLines={dirty() ? panelErrorLines(target().screen.id, target().panel, target().index) : []} newPanelDefaults={props.newPanelDefaults} onDone={() => home(target().screen.id)} onOpenScreen={(id) => home(id)} onMove={() => go({ name: 'move', screenId: target().screen.id, index: target().index })} onEdit={edit}/>)}
       </Show>
 
       <Show when={current('add')}>
@@ -167,7 +185,8 @@ export function PanelEditor(props) {
                 const self = row.kind === 'panel' && row.index === target().index;
                 const label = row.kind === 'panel' ? labelOf(row.panel, m()) : '';
                 return (<div class="mm-cell" classList={{
-                        'mm-fixed': row.kind === 'fixed',
+                        'mm-fixed': row.kind === 'fixed' ||
+                            (row.kind === 'panel' && locked(target().screen.id, row.panel)),
                         'mm-free': row.kind === 'free',
                         'mm-moving': self,
                     }}>
@@ -211,11 +230,12 @@ export function PanelEditor(props) {
                     {m().cancel}
                   </button>
                 </div>}>
-              <Preview m={m()} app={props.app} before={doc()} after={next()} start={v().screenId} fixedLabels={fixedOf} icon={props.icon} yes={m().resetDo} onCancel={() => home()} onYes={() => {
+              <Preview m={m()} app={props.app} before={doc()} after={next()} start={v().screenId} fixedLabels={fixedOf} locked={locked} icon={props.icon} yes={m().resetDo} onCancel={() => home()} onYes={() => {
                     const id = v().screenId;
                     if (v().target === 'all') {
-                        writeDraft(null);
                         const saved = props.save(null);
+                        if (saved)
+                            writeDraft(null);
                         home(id);
                         if (!saved)
                             fail();
@@ -230,11 +250,11 @@ export function PanelEditor(props) {
       </Show>
 
       <Show when={current('additions')}>
-        {(v) => (<Additions m={m()} app={props.app} doc={doc()} standard={props.standard} fixedLabels={fixedOf} icon={props.icon} insertIndex={props.insertIndex} onEdit={edit} onClose={() => home(v().screenId)}/>)}
+        {(v) => (<Additions m={m()} app={props.app} doc={doc()} standard={props.standard} fixedLabels={fixedOf} locked={locked} icon={props.icon} insertIndex={props.insertIndex} onEdit={edit} onClose={() => home(v().screenId)}/>)}
       </Show>
 
       <Show when={current('load')}>
-        {(v) => (<Preview m={m()} app={props.app} before={v().file.current} after={v().file.doc} start={v().screenId} fixedLabels={fixedOf} icon={props.icon} yes={m().fileLoadDo} language={v().file.language} warnings={v().file.warnings} onCancel={() => home()} onYes={() => {
+        {(v) => (<Preview m={m()} app={props.app} before={v().file.current} after={v().file.doc} start={v().screenId} fixedLabels={fixedOf} locked={locked} icon={props.icon} note={dirty() && !v().file.language ? m().draftLost : undefined} yes={m().fileLoadDo} language={v().file.language} warnings={v().file.warnings} onCancel={() => home()} onYes={() => {
                 const { doc: next, language } = v().file;
                 const saved = props.file?.apply(next) ?? false;
                 if (saved && !language)
@@ -303,10 +323,7 @@ function GridView(props) {
         : 0);
     const unreachable = () => isRootScreen(props.app, props.screen) ? unreachableScreens(props.doc).length : 0;
     const bad = (row) => row.kind === 'panel' &&
-        props.badPanels.some((issue) => issue.screen?.id === props.screen.id &&
-            (row.panel.pos !== undefined && issue.pos !== undefined
-                ? issue.pos === row.panel.pos
-                : issue.panel === row.index + 1));
+        props.badPanels.some((issue) => isAbout(issue, props.screen.id, row.panel, row.index));
     let fileInput;
     // 最後に選んだファイルだけを使う(読み込みの完了の順で後勝ちが入れ替わらないように)
     let generation = 0;
@@ -425,6 +442,9 @@ function GridView(props) {
         <Show when={props.errorLines.length > 0}>
           <Lines lines={props.errorLines} error/>
         </Show>
+        <Show when={props.warningLines.length > 0}>
+          <Lines lines={props.warningLines}/>
+        </Show>
         <Show when={props.dirty} fallback={<Show when={props.file}>
               <div class="mm-actions">
                 <button type="button" class="mm-button mm-file-save" onClick={save}>
@@ -460,8 +480,11 @@ function Pager(props) {
           ‹
         </button>
       </Show>
-      <h3 class="mm-heading" tabindex="-1">
+      <h3 class="mm-heading" classList={{ 'mm-changed': props.titleChanged }} tabindex="-1">
         {props.title}
+        <Show when={props.titleChanged}>
+          <span class="mm-sr-only">{props.m.changedCell}</span>
+        </Show>
         <Show when={props.pages > 1}>
           <span class="mm-count">
             {props.page + 1} / {props.pages}
@@ -475,12 +498,22 @@ function Pager(props) {
       </Show>
     </div>);
 }
+/** 検査で見つけたことが、その画面のそのパネルについてか(esuna はマスの番号、libra は何番目か) */
+function isAbout(issue, screenId, panel, index) {
+    if (issue.screen?.id !== screenId)
+        return false;
+    return panel.pos !== undefined && issue.pos !== undefined
+        ? issue.pos === panel.pos
+        : issue.panel === index + 1;
+}
 /** マスの中身を比べる鍵。libra は並びの添字、esuna はマスの番号で対応させる */
 function cellKey(row) {
-    if (row.kind !== 'panel')
+    if (row.kind === 'fixed')
+        return `fixed:${row.label}`;
+    if (row.kind === 'free' || row.panel.type === 'empty')
         return '';
     const { pos: _pos, ...panel } = row.panel;
-    return row.panel.type === 'empty' ? '' : JSON.stringify(panel);
+    return stableStringify(panel);
 }
 /** 変わる後のマス目。changed が true を返すマスに色を付ける */
 function ResultGrid(props) {
@@ -490,7 +523,8 @@ function ResultGrid(props) {
         {({ row, at }) => {
             const changed = () => props.changed(row, at);
             return (<div class="mm-cell" classList={{
-                    'mm-fixed': row.kind === 'fixed',
+                    'mm-fixed': row.kind === 'fixed' ||
+                        (row.kind === 'panel' && props.locked(props.screen.id, row.panel)),
                     'mm-free': row.kind === 'free',
                     'mm-urgent': row.kind === 'panel' && row.panel.type === 'phrase' && row.panel.urgent === true,
                     'mm-changed': changed(),
@@ -537,17 +571,21 @@ function Preview(props) {
         shown().removed ? `（${props.m.removedScreen}）` : '',
     ].join('');
     return (<div class="mm-view mm-screen mm-preview">
-      <Pager m={props.m} title={title()} page={at()} pages={pages().length} onPage={setPage}/>
+      <Pager m={props.m} title={title()} titleChanged={!shown().removed &&
+            (!shown().before ||
+                shown().before?.title !== shown().screen.title ||
+                shown().before?.kind !== shown().screen.kind)} page={at()} pages={pages().length} onPage={setPage}/>
       <Show when={shown()} keyed>
         {(target) => {
             const before = target.before
                 ? rowsOf(props.app, props.before, target.before, props.fixedLabels(target.before))
                 : [];
-            return (<ResultGrid m={props.m} app={props.app} doc={target.doc} screen={target.screen} fixedLabels={props.fixedLabels(target.screen)} icon={props.icon} changed={(row, i) => row.kind !== 'fixed' &&
+            return (<ResultGrid m={props.m} app={props.app} doc={target.doc} screen={target.screen} fixedLabels={props.fixedLabels(target.screen)} locked={props.locked} icon={props.icon} changed={(row, i) => row.kind !== 'fixed' &&
                     (target.removed || cellKey(row) !== (before[i] ? cellKey(before[i]) : ''))}/>);
         }}
       </Show>
       <div class="mm-bottom">
+        <Show when={props.note}>{(note) => <Lines lines={[note()]} error/>}</Show>
         <Show when={props.warnings?.length}>
           <Lines lines={[
             ...props.warnings.slice(0, ISSUES_SHOWN),
@@ -591,10 +629,12 @@ function Additions(props) {
         const next = shown()?.next;
         if (!next)
             return;
-        const last = list().length === 1;
-        props.onEdit(next);
+        // 標準ツリーに同じ鍵が 2 つあると 1 回で 2 件減るので、足した後の一覧で数える
+        const last = standardAdditions(next, props.standard).length === 0;
+        // 閉じてから書き換える(書き換えると一覧が空になり、この画面の中身が消えるため)
         if (last)
             props.onClose();
+        props.onEdit(last ? { ...next, base: props.standard.base } : next);
     };
     return (<Show when={shown()} keyed>
       {(target) => {
@@ -602,7 +642,7 @@ function Additions(props) {
             const keys = new Set(rowsOf(props.app, props.doc, before, props.fixedLabels(before)).map(cellKey));
             return (<div class="mm-view mm-screen mm-additions-view">
             <Pager m={props.m} title={target.screen.title} page={at()} pages={list().length} onPage={setPage}/>
-            <ResultGrid m={props.m} app={props.app} doc={target.doc} screen={target.screen} fixedLabels={props.fixedLabels(target.screen)} icon={props.icon} changed={(row) => row.kind === 'panel' && !keys.has(cellKey(row))}/>
+            <ResultGrid m={props.m} app={props.app} doc={target.doc} screen={target.screen} fixedLabels={props.fixedLabels(target.screen)} locked={props.locked} icon={props.icon} changed={(row) => row.kind === 'panel' && !keys.has(cellKey(row))}/>
             <div class="mm-bottom">
               <Show when={!target.next}>
                 <Lines lines={[props.m.additionFull]} error/>
@@ -615,7 +655,7 @@ function Additions(props) {
                     props.onEdit({ ...props.doc, base: props.standard.base });
                     props.onClose();
                 }}>
-                  {props.m.additionSkip}
+                  {list().length > 1 ? props.m.additionSkipAll : props.m.additionSkip}
                 </button>
                 <button type="button" class="mm-button mm-primary mm-add-addition" disabled={!target.next} onClick={add}>
                   {props.m.additionDo}
@@ -837,7 +877,7 @@ function EditView(props) {
         </div>
       </div>
 
-      <Show when={labelMissing() || textMissing()}>
+      <Show when={props.errorLines.length > 0}>
         <Lines lines={props.errorLines} error/>
       </Show>
       <div class="mm-actions mm-done-row">
@@ -848,21 +888,37 @@ function EditView(props) {
     </div>);
 }
 // ---- 2 回押し(消す・取り消す) ----
-/** 1 回目はボタンの文字が確かめる言葉に変わるだけ。2 回目で実行する。少し置くか、ほかへ移ると元に戻る */
+/**
+ * 1 回目はボタンの文字が確かめる言葉に変わるだけ。2 回目で実行する。少し置くか、ほかへ移ると元に戻る。
+ * ダブルタップや Enter の押しっぱなしで実行しないよう、1 回目の直後の押下とキーリピートは数えない
+ */
 function TwoStep(props) {
     const [armed, setArmed] = createSignal(false);
     let timer;
-    const disarm = () => {
+    let guard;
+    let tooSoon = false;
+    const clearTimers = () => {
         clearTimeout(timer);
+        clearTimeout(guard);
+    };
+    const disarm = () => {
+        clearTimers();
         setArmed(false);
     };
-    onCleanup(() => clearTimeout(timer));
-    return (<button type="button" class={`mm-button mm-twostep ${props.class}`} classList={{ 'mm-armed': armed() }} disabled={props.disabled} onBlur={disarm} onClick={() => {
+    onCleanup(clearTimers);
+    return (<button type="button" class={`mm-button mm-twostep ${props.class}`} classList={{ 'mm-armed': armed() }} disabled={props.disabled} onBlur={disarm} onKeyDown={(e) => {
+            if (e.repeat)
+                e.preventDefault();
+        }} onClick={() => {
             if (!armed()) {
                 setArmed(true);
+                tooSoon = true;
+                guard = setTimeout(() => (tooSoon = false), TWO_STEP_GUARD_MS);
                 timer = setTimeout(disarm, 4000);
                 return;
             }
+            if (tooSoon)
+                return;
             disarm();
             props.onConfirm();
         }}>

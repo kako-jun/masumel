@@ -569,7 +569,7 @@ The flow:
 3. To go to a screen below, press "Open" on a `screen` panel; the fixed "Back" cell goes up.
 4. "Move" asks for the destination cell on the grid (libra shifts the panels in between; esuna swaps with the chosen cell). "Remove" takes two presses (in esuna the cell becomes an empty cell).
 5. Pressing an empty cell lets you choose a kind and add a new panel.
-6. Changes are a draft, saved by "Apply". While the checks in section 10 find an error, "Apply" cannot be pressed, the reason is shown briefly and the cell is marked. "Undo" takes two presses.
+6. Changes are a draft, saved by "Apply". While the checks in section 10 find an error, "Apply" cannot be pressed, the reason is shown briefly and the cell is marked. A warning is shown in one short line and the draft can still be applied. "Undo" takes two presses (a press right after the first one, and key repeat, are ignored).
 
 The editor has no explanatory text. Why a file cannot be read, and why a draft cannot be applied, is shown briefly only when it happens.
 
@@ -588,7 +588,7 @@ Rules:
 
 ### 11.2 Importing a shared file
 
-Besides moving to a new device, panel definition files are given to family members or other users, or written by an AI agent for a user. Saving and loading are under the grid of the editor (the same in both apps). They are not shown while there is a draft.
+Besides moving to a new device, panel definition files are given to family members or other users, or written by an AI agent for a user. Saving and loading are under the grid of the editor (the same in both apps). They are not shown while there is a draft. If there is a draft when the preview of a loaded file appears, it says briefly that the unapplied changes will be lost.
 
 1. When a file is chosen, the app runs the checks in section 10. If there is an error, the app keeps the current panel definition and shows the first few result messages and how many more there are. A file for the other app (a different `app`) is stopped first, and the app says which app the file is for.
 2. If there is no error, the grid as it will be after loading is shown, with the changing cells coloured. When several screens change (contents change, are added or are removed), they are paged left and right. Screens are matched by id, and only screens that can be reached from the root screen are compared (`compareMasumel`). When the file's language differs from the one shown, the language's name is added. Warnings of the checks are shown briefly.

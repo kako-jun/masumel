@@ -36,6 +36,8 @@ export interface EditorMessages {
   resetDo: string
   additions: (n: number) => string
   additionSkip: string
+  /** 増えたパネルが 2 件以上のとき(残り全部に効く) */
+  additionSkipAll: string
   additionDo: string
   additionFull: string
   previousPage: string
@@ -47,6 +49,8 @@ export interface EditorMessages {
   fileLoaded: string
   fileReadFailed: string
   changedCell: string
+  /** 読み込むと、確定していない変更が消える */
+  draftLost: string
   removedScreen: string
   types: Record<PanelType, string>
   typeField: string
@@ -89,6 +93,7 @@ const ja: EditorMessages = {
   resetDo: '戻す',
   additions: (n) => `増えたパネル ${n}`,
   additionSkip: '今後出さない',
+  additionSkipAll: 'すべて今後出さない',
   additionDo: '足す',
   additionFull: 'いっぱいです',
   previousPage: '前へ',
@@ -100,6 +105,7 @@ const ja: EditorMessages = {
   fileLoaded: '読み込みました',
   fileReadFailed: 'ファイルを読めませんでした',
   changedCell: '変わる',
+  draftLost: '確定していない変更は消えます',
   removedScreen: 'なくなる画面',
   types: {
     phrase: '定型文',
@@ -149,6 +155,7 @@ const en: EditorMessages = {
   resetDo: 'Reset',
   additions: (n) => `New panels ${n}`,
   additionSkip: 'Do not show again',
+  additionSkipAll: 'Never show any',
   additionDo: 'Add',
   additionFull: 'Full',
   previousPage: 'Previous',
@@ -160,6 +167,7 @@ const en: EditorMessages = {
   fileLoaded: 'Loaded',
   fileReadFailed: 'Could not read the file',
   changedCell: 'changes',
+  draftLost: 'Unapplied changes will be lost',
   removedScreen: 'Screen removed',
   types: {
     phrase: 'Phrase',

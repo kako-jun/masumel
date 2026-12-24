@@ -33,6 +33,8 @@ export interface EditorMessages {
     resetDo: string;
     additions: (n: number) => string;
     additionSkip: string;
+    /** 増えたパネルが 2 件以上のとき(残り全部に効く) */
+    additionSkipAll: string;
     additionDo: string;
     additionFull: string;
     previousPage: string;
@@ -44,6 +46,8 @@ export interface EditorMessages {
     fileLoaded: string;
     fileReadFailed: string;
     changedCell: string;
+    /** 読み込むと、確定していない変更が消える */
+    draftLost: string;
     removedScreen: string;
     types: Record<PanelType, string>;
     typeField: string;

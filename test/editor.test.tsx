@@ -1,5 +1,5 @@
 // 編集画面の部品(src/editor)。libra(並び順・赤フラグ)と esuna(9 マスの番号)の両方で描いて操作する。
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { checkMasumel, type MasumelApp, type MasumelDoc, type MasumelIssue } from '../src/index.js'
@@ -127,9 +127,13 @@ function mount(app: MasumelApp, initial: MasumelDoc, extra: Partial<PanelEditorP
 }
 
 /** 2 回押し */
+// 1 回目の直後の押下は数えないので、少し時間を進めてから 2 回目を押す
 const twice = (el: () => HTMLElement) => {
+  vi.useFakeTimers()
   fireEvent.click(el())
+  vi.advanceTimersByTime(500)
   fireEvent.click(el())
+  vi.useRealTimers()
 }
 
 describe('PanelEditor: libra', () => {

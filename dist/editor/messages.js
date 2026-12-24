@@ -26,6 +26,7 @@ const ja = {
     resetDo: '戻す',
     additions: (n) => `増えたパネル ${n}`,
     additionSkip: '今後出さない',
+    additionSkipAll: 'すべて今後出さない',
     additionDo: '足す',
     additionFull: 'いっぱいです',
     previousPage: '前へ',
@@ -37,6 +38,7 @@ const ja = {
     fileLoaded: '読み込みました',
     fileReadFailed: 'ファイルを読めませんでした',
     changedCell: '変わる',
+    draftLost: '確定していない変更は消えます',
     removedScreen: 'なくなる画面',
     types: {
         phrase: '定型文',
@@ -85,6 +87,7 @@ const en = {
     resetDo: 'Reset',
     additions: (n) => `New panels ${n}`,
     additionSkip: 'Do not show again',
+    additionSkipAll: 'Never show any',
     additionDo: 'Add',
     additionFull: 'Full',
     previousPage: 'Previous',
@@ -96,6 +99,7 @@ const en = {
     fileLoaded: 'Loaded',
     fileReadFailed: 'Could not read the file',
     changedCell: 'changes',
+    draftLost: 'Unapplied changes will be lost',
     removedScreen: 'Screen removed',
     types: {
         phrase: 'Phrase',

@@ -376,3 +376,9 @@ button.mm-face:focus-visible {
     align-content: start;
   }
 }
+
+.mm-editor h3.mm-heading.mm-changed {
+  color: var(--mm-changed-text, MarkText);
+  background: var(--mm-changed-bg, Mark);
+  box-shadow: inset 0 0 0 2px var(--mm-changed-line, currentColor);
+}
