@@ -213,6 +213,50 @@ export function movePanel(doc, screenId, index, delta, isLocked) {
         index: sorted.findIndex((p) => p.pos === nextPos),
     };
 }
+/**
+ * 画面の index 番目のパネルを、選んだマスへ動かす(編集画面の「移動」)。
+ * libra の to は見える順の添字(空きマスを選んだら末尾)で、間のパネルは 1 つずつずれる。
+ * esuna の to はマスの番号で、そのマスにあるパネル(空きマス)と入れ替える。
+ * 動かせないとき(消せないパネル isLocked や固定マスが関わるとき、同じマスを選んだとき)は null
+ */
+export function placePanel(doc, screenId, index, to, isLocked) {
+    const screen = findScreen(doc, screenId);
+    if (!screen)
+        return null;
+    const panels = [...orderedPanels(doc, screen)];
+    const moving = panels[index];
+    const locked = (p) => isLocked?.(screenId, p) ?? false;
+    if (!moving || locked(moving))
+        return null;
+    if (layoutOf(appOf(doc)) === 'order') {
+        const target = Math.min(Math.max(0, to), panels.length - 1);
+        if (target === index)
+            return null;
+        let next = doc;
+        let at = index;
+        const delta = target > index ? 1 : -1;
+        while (at !== target) {
+            const moved = movePanel(next, screenId, at, delta, isLocked);
+            if (moved.index === at)
+                return null;
+            next = moved.doc;
+            at = moved.index;
+        }
+        return next;
+    }
+    if (moving.pos === to || !positionsOf(screen).includes(to))
+        return null;
+    const otherIndex = panels.findIndex((p) => p.pos === to);
+    const other = panels[otherIndex];
+    if (other && locked(other))
+        return null;
+    if (other)
+        panels[otherIndex] = { ...other, pos: moving.pos };
+    else
+        panels.push({ pos: moving.pos, type: 'empty' });
+    panels[index] = { ...moving, pos: to };
+    return withScreen(doc, { ...screen, panels: sortByPos(panels) });
+}
 /** 画面の空いているマスの数(libra は置けるパネルの残り、esuna は空きマスと書いていないマス) */
 export function freeSlots(doc, screenId) {
     return freePositions(doc, screenId).length;

@@ -19,6 +19,29 @@ export interface DraftStore {
     get: () => MasumelDoc | null;
     set: (doc: MasumelDoc | null) => void;
 }
+/** 読み込むファイルを調べた結果 */
+export type PanelFileRead = {
+    ok: true;
+    doc: MasumelDoc;
+    /** doc が置き換える、今のパネル定義(同じ言語) */
+    current: MasumelDoc;
+    /** 確認の画面に短く出す注意 */
+    warnings?: string[];
+    /** 表示中と違う言語のファイルのときの、言語の名前 */
+    language?: string;
+} | {
+    ok: false;
+    errors: string[];
+};
+/** パネルのファイル(YAML)の保存と読み込み。アプリが渡すと、マス目の下に 2 つのボタンが出る */
+export interface PanelFile {
+    /** 保存するファイルの名前 */
+    name: () => string;
+    /** 選ばれたファイルを読んで検査する */
+    read: (file: File) => Promise<PanelFileRead>;
+    /** 読み込んだパネル定義に置き換える。保存できなければ false */
+    apply: (doc: MasumelDoc) => boolean;
+}
 export interface PanelEditorProps {
     /** アプリの名前。パネルの位置の決まり方(並び順かマスの番号か)とマスの数を決める */
     app: MasumelApp;
@@ -64,10 +87,10 @@ export interface PanelEditorProps {
         text?: number;
         title?: number;
     };
-    /** 画面の説明(アプリの言葉。例: 痛い場所の画面の強さの説明) */
-    screenNote?: (screenId: string) => string | undefined;
-    /** パネルの説明(アプリの言葉) */
-    panelNotes?: (screenId: string, panel: PanelDef) => string[];
+    /** パネルの絵(本人の画面で絵を出すアプリ) */
+    icon?: (panel: PanelDef) => JSX.Element;
+    /** パネルのファイルの保存と読み込み */
+    file?: PanelFile;
     /** 下書きの置き場 */
     draft?: DraftStore;
     /** 言葉の差し替え */

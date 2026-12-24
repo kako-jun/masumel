@@ -2,11 +2,11 @@
 // アプリごとに違うのは「出る項目と検査」だけなので、アプリは props で次を渡す:
 // - パネル定義(保存してあるもの、無ければ標準ツリー)と、標準ツリー
 // - 検査(仕様 10 章とアプリの規則)と、検査の結果を読める文にする関数
-// - 保存の関数、固定マスの名前、消せないパネル、足せるパネルの種類、赤フラグを出すか など
+// - 保存の関数、固定マスの名前、消せないパネル、足せるパネルの種類、赤フラグを出すか、ファイルの読み書き など
 //
-// 操作の流れ: ① 画面の一覧から画面を選ぶ → ② 画面のパネルが並び順に出る → ③ パネルを選んで直す・動かす・消す
-// → ④ 空きマスに新しいパネルを足す → ⑤ 保存。1 つの画面で 1 つのことだけをさせる(狭い画面のため)。
-// 直したものは下書きに持ち、「保存」で検査を通ったときだけ保存する(守れない変更は保存しない)。
+// 本人の画面と同じマス目を出す。マスを押すと、マス目と入れ替わりに 1 つのパネルを直す画面になる。
+// 下の画面へは中へ進み、固定マスの「戻る」で上がる。説明文は置かず、理由は起きたときだけ短く出す。
+// 直したものは下書きに持ち、「確定」で検査を通ったときだけ保存する(守れない変更は保存しない)。
 import {
   For,
   Show,
@@ -15,6 +15,7 @@ import {
   createSignal,
   createUniqueId,
   on,
+  onCleanup,
   type JSX,
 } from 'solid-js'
 import { BBS_BOARDS, isRootScreen, layoutOf, panelCapacity, positionsOf } from '../apps.js'
@@ -22,17 +23,15 @@ import type { MasumelCheckResult, MasumelIssue } from '../check.js'
 import {
   addPanel,
   addStandardPanel,
-  canMovePanel,
   canRemovePanel,
   changePanelType,
   defaultBuiltinName,
   findScreen,
   fixedPositions,
-  freePositions,
   isOlderBase,
   makePanel,
-  movePanel,
   orderedPanels,
+  placePanel,
   removePanel,
   removeUnreachableScreens,
   removedScreenCount,
@@ -47,6 +46,8 @@ import {
   type LockedPanel,
   type StandardAddition,
 } from '../edit.js'
+import { serializeMasumel } from '../serialize.js'
+import { compareMasumel } from '../summary.js'
 import type {
   BbsBoard,
   BbsPanel,
@@ -67,6 +68,9 @@ function firstBoards(boards: readonly BbsBoard[]): BbsBoard[] {
   return boards.slice(0, BBS_BOARDS.max).map((board) => ({ ...board }))
 }
 
+/** 理由の一覧で、文を出す数。超えた分は数だけを言う */
+const ISSUES_SHOWN = 3
+
 /** 伝える前の段(libra の痛みの強さなど)の選択肢 */
 export interface AskOption {
   name: string
@@ -84,6 +88,30 @@ export interface BuiltinOption {
 export interface DraftStore {
   get: () => MasumelDoc | null
   set: (doc: MasumelDoc | null) => void
+}
+
+/** 読み込むファイルを調べた結果 */
+export type PanelFileRead =
+  | {
+      ok: true
+      doc: MasumelDoc
+      /** doc が置き換える、今のパネル定義(同じ言語) */
+      current: MasumelDoc
+      /** 確認の画面に短く出す注意 */
+      warnings?: string[]
+      /** 表示中と違う言語のファイルのときの、言語の名前 */
+      language?: string
+    }
+  | { ok: false; errors: string[] }
+
+/** パネルのファイル(YAML)の保存と読み込み。アプリが渡すと、マス目の下に 2 つのボタンが出る */
+export interface PanelFile {
+  /** 保存するファイルの名前 */
+  name: () => string
+  /** 選ばれたファイルを読んで検査する */
+  read: (file: File) => Promise<PanelFileRead>
+  /** 読み込んだパネル定義に置き換える。保存できなければ false */
+  apply: (doc: MasumelDoc) => boolean
 }
 
 export interface PanelEditorProps {
@@ -127,10 +155,10 @@ export interface PanelEditorProps {
   insertIndex?: (screen: ScreenDef, panel: PanelDef) => number
   /** 文字数の上限 */
   limits?: { label?: number; text?: number; title?: number }
-  /** 画面の説明(アプリの言葉。例: 痛い場所の画面の強さの説明) */
-  screenNote?: (screenId: string) => string | undefined
-  /** パネルの説明(アプリの言葉) */
-  panelNotes?: (screenId: string, panel: PanelDef) => string[]
+  /** パネルの絵(本人の画面で絵を出すアプリ) */
+  icon?: (panel: PanelDef) => JSX.Element
+  /** パネルのファイルの保存と読み込み */
+  file?: PanelFile
   /** 下書きの置き場 */
   draft?: DraftStore
   /** 言葉の差し替え */
@@ -138,16 +166,18 @@ export interface PanelEditorProps {
 }
 
 type View =
-  | { name: 'screens' }
-  | { name: 'screen'; screenId: string }
-  | { name: 'add'; screenId: string; at?: number }
-  | { name: 'panel'; screenId: string; index: number }
+  | { name: 'grid'; screenId: string }
+  | { name: 'edit'; screenId: string; index: number }
+  | { name: 'add'; screenId: string; pos?: number }
+  | { name: 'move'; screenId: string; index: number }
+  | { name: 'reset'; screenId: string; target?: 'screen' | 'all' }
+  | { name: 'additions'; screenId: string }
+  | { name: 'load'; screenId: string; file: Extract<PanelFileRead, { ok: true }> }
 
 const DEFAULT_ADDABLE: readonly PanelType[] = ['phrase', 'screen']
 
 export function PanelEditor(props: PanelEditorProps) {
   const m = (): EditorMessages => ({ ...editorMessages(props.uiLocale), ...props.messages })
-  const layout = () => layoutOf(props.app)
 
   // ---- 下書き ----
   const [ownDraft, setOwnDraft] = createSignal<MasumelDoc | null>(null)
@@ -160,198 +190,143 @@ export function PanelEditor(props: PanelEditorProps) {
     return d && d.locale === props.doc.locale && d.app === props.doc.app ? d : props.doc
   }
   const dirty = createMemo(() => !sameDoc(doc(), props.doc))
+  /** 起きたことの短い知らせ(失敗は error) */
+  const [notice, setNotice] = createSignal<{ error: boolean; lines: string[] } | null>(null)
   const edit = (next: MasumelDoc) => {
     setNotice(null)
     writeDraft(sameDoc(next, props.doc) ? null : next)
   }
+  const fail = () => setNotice({ error: true, lines: [m().saveFailed] })
 
   const result = createMemo(() => props.check(doc()))
-  const [notice, setNotice] = createSignal<'saved' | 'failed' | 'notSaved' | null>(null)
+  const errorLines = () => {
+    const errors = result().errors
+    const lines = errors.slice(0, ISSUES_SHOWN).map((issue) => props.describe(issue))
+    if (errors.length > ISSUES_SHOWN) lines.push(m().more(errors.length - ISSUES_SHOWN))
+    return lines
+  }
 
   const save = () => {
-    if (result().errors.length > 0) {
-      setNotice('notSaved')
-      return
-    }
+    if (result().errors.length > 0) return
     const next = doc()
-    if (!props.save(sameDoc(next, props.standard) ? null : next)) {
-      setNotice('failed')
-      return
-    }
+    if (!props.save(sameDoc(next, props.standard) ? null : next)) return fail()
     writeDraft(null)
-    setNotice('saved')
+    setNotice(null)
   }
 
   // ---- 画面の移り ----
-  const [view, setView] = createSignal<View>({ name: 'screens' })
-  let headingEl: HTMLHeadingElement | undefined
+  const rootId = () => screenOutline(doc())[0]?.screen.id ?? doc().screens[0]?.id ?? ''
+  const [view, setView] = createSignal<View>({ name: 'grid', screenId: '' })
+  const screenId = () => (findScreen(doc(), view().screenId) ? view().screenId : rootId())
+  let rootEl: HTMLElement | undefined
   const go = (next: View) => {
+    setNotice(null)
     setView(next)
-    // 読み上げとキーボードの位置を、新しい見出しへ移す
-    queueMicrotask(() => headingEl?.focus())
+    // 読み上げとキーボードの位置を、新しい画面の見出しへ移す
+    // 読み込みの確認だけは、誤って置き換えないよう「やめる」に置く
+    const target = next.name === 'load' ? '.mm-cancel' : '.mm-heading'
+    queueMicrotask(() => rootEl?.querySelector<HTMLElement>(target)?.focus())
   }
-  // 選んでいた画面やパネルが無くなったら(標準に戻した・捨てたなど)、一覧へ戻す
+  const home = (id = screenId()) => go({ name: 'grid', screenId: id })
+  const current = <N extends View['name']>(name: N) => {
+    const v = view()
+    return v.name === name ? (v as Extract<View, { name: N }>) : undefined
+  }
+  // 見ていたパネルが無くなったら(取り消した・戻したなど)、マス目へ戻す
   createEffect(
-    on(doc, (current) => {
+    on(doc, (d) => {
       const v = view()
-      if (v.name === 'screens') return
-      const screen = findScreen(current, v.screenId)
-      if (!screen) setView({ name: 'screens' })
-      else if (v.name === 'panel' && !orderedPanels(current, screen)[v.index])
-        setView({ name: 'screen', screenId: v.screenId })
+      if (v.name !== 'edit' && v.name !== 'move') return
+      const screen = findScreen(d, v.screenId)
+      if (!screen || !orderedPanels(d, screen)[v.index])
+        setView({ name: 'grid', screenId: v.screenId })
     }),
   )
 
-  const outline = createMemo(() => screenOutline(doc()))
-  const isRoot = (screen: ScreenDef) => isRootScreen(props.app, screen)
-  const locked = (screenId: string, panel: PanelDef) => props.isLocked?.(screenId, panel) ?? false
+  const locked = (id: string, panel: PanelDef) => props.isLocked?.(id, panel) ?? false
+  const fixedOf = (screen: ScreenDef) => props.fixedLabels(screen, isRootScreen(props.app, screen))
   /** 新しい builtin のパネルの機能(まだパネル定義に無い最初の機能)。選べる機能が無ければ undefined */
-  const newBuiltin = (current: MasumelDoc): BuiltinOption | undefined => {
+  const newBuiltin = (d: MasumelDoc): BuiltinOption | undefined => {
     const options = props.builtins ?? []
     const name = defaultBuiltinName(
-      current,
+      d,
       options.map((o) => o.name),
     )
     return options.find((o) => o.name === name)
   }
-  const pathOf = (screenId: string): string => {
-    const item = outline().find((o) => o.screen.id === screenId)
-    if (!item) return screenId
-    return item.path.length === 0 ? item.screen.title : item.path.join(' › ')
+
+  const gridScreen = () => (view().name === 'grid' ? findScreen(doc(), screenId()) : undefined)
+  const editTarget = () => {
+    const v = current('edit')
+    if (!v) return undefined
+    const screen = findScreen(doc(), v.screenId)
+    const panel = screen ? orderedPanels(doc(), screen)[v.index] : undefined
+    return screen && panel ? { screen, panel, index: v.index } : undefined
   }
 
-  /** 画面(panel を省く)か、画面のパネル 1 つで見つけたこと。エラーと警告を分けて返す */
-  const issuesAt = (screenId: string, panel?: { index: number; pos?: number }) => {
-    const at = (issue: MasumelIssue) => {
-      if (issue.screen?.id !== screenId) return false
-      if (!panel) return issue.panel === undefined
-      if (layout() === 'pos' && panel.pos !== undefined && issue.pos !== undefined)
-        return issue.pos === panel.pos
-      return issue.panel === panel.index + 1
-    }
-    return { errors: result().errors.filter(at), warnings: result().warnings.filter(at) }
+  const addPanelOfType = (type: PanelType, v: Extract<View, { name: 'add' }>) => {
+    const d = doc()
+    const screen = findScreen(d, v.screenId)
+    if (!screen) return
+    const builtin = type === 'builtin' ? newBuiltin(d) : undefined
+    const made = makePanel(d, screen.id, type, builtin?.label ?? '', {
+      ...(props.newPanelDefaults?.(screen.id, type) ?? {}),
+      ...(builtin ? { name: builtin.name } : {}),
+      ...(type === 'bbs' ? { boards: firstBoards(props.bbsBoards ?? []) } : {}),
+    })
+    const at = layoutOf(props.app) === 'pos' ? v.pos : props.insertIndex?.(screen, made.panel)
+    const added = addPanel(d, screen.id, made.panel, at, made.screen)
+    if (!added) return
+    edit(added.doc)
+    go({ name: 'edit', screenId: screen.id, index: added.index })
   }
 
   return (
-    <section class="mm-editor" aria-label={m().editor}>
-      <p class="mm-lead">{m().lead}</p>
-
-      <SaveBar
-        m={m()}
-        dirty={dirty()}
-        notice={notice()}
-        result={result()}
-        describe={props.describe}
-        onSave={save}
-        onDiscard={() => {
-          writeDraft(null)
-          setNotice(null)
-        }}
-      />
-
-      <Show when={view().name === 'screens'}>
-        <ScreensView
-          m={m()}
-          app={props.app}
-          doc={doc()}
-          standard={props.standard}
-          outline={outline()}
-          pathOf={pathOf}
-          headingRef={(el) => (headingEl = el)}
-          onOpen={(screenId) => go({ name: 'screen', screenId })}
-          onEdit={edit}
-          onResetAll={() => {
-            writeDraft(null)
-            if (!props.save(null)) setNotice('failed')
-            else setNotice('saved')
-          }}
-          insertIndex={props.insertIndex}
-        />
-      </Show>
-
-      <Show
-        when={(() => {
-          const v = view()
-          return v.name === 'screen' ? findScreen(doc(), v.screenId) : undefined
-        })()}
-      >
+    <section
+      class="mm-editor"
+      data-app={props.app}
+      aria-label={m().editor}
+      ref={(el) => (rootEl = el)}
+    >
+      <Show when={gridScreen()}>
         {(screen) => (
-          <ScreenView
+          <GridView
             m={m()}
             app={props.app}
             doc={doc()}
             standard={props.standard}
             screen={screen()}
-            root={isRoot(screen())}
-            fixedLabels={props.fixedLabels(screen(), isRoot(screen()))}
+            fixedLabels={fixedOf(screen())}
             locked={locked}
             limits={props.limits}
-            note={props.screenNote?.(screen().id)}
-            issues={issuesAt(screen().id)}
-            describe={props.describe}
-            headingRef={(el) => (headingEl = el)}
-            onBack={() => go({ name: 'screens' })}
-            onOpenPanel={(index) => go({ name: 'panel', screenId: screen().id, index })}
-            onOpenScreen={(screenId) => go({ name: 'screen', screenId })}
-            onAdd={(at) =>
-              go({ name: 'add', screenId: screen().id, ...(at !== undefined ? { at } : {}) })
-            }
+            icon={props.icon}
+            dirty={dirty()}
+            errorLines={dirty() ? errorLines() : []}
+            badPanels={dirty() ? result().errors : []}
+            notice={notice()}
+            file={props.file}
+            savedDoc={props.doc}
+            onNotice={setNotice}
             onEdit={edit}
-          />
-        )}
-      </Show>
-
-      <Show
-        when={(() => {
-          const v = view()
-          return v.name === 'add' ? v : undefined
-        })()}
-      >
-        {(v) => (
-          <AddView
-            m={m()}
-            types={props.addableTypes ?? DEFAULT_ADDABLE}
-            title={findScreen(doc(), v().screenId)?.title ?? ''}
-            headingRef={(el) => (headingEl = el)}
-            onBack={() => go({ name: 'screen', screenId: v().screenId })}
-            onChoose={(type) => {
-              const current = doc()
-              const screen = findScreen(current, v().screenId)
-              if (!screen) return
-              const builtin = type === 'builtin' ? newBuiltin(current) : undefined
-              const made = makePanel(current, screen.id, type, builtin?.label ?? '', {
-                ...(props.newPanelDefaults?.(screen.id, type) ?? {}),
-                ...(builtin ? { name: builtin.name } : {}),
-                ...(type === 'bbs' ? { boards: firstBoards(props.bbsBoards ?? []) } : {}),
-              })
-              const at = layout() === 'pos' ? v().at : props.insertIndex?.(screen, made.panel)
-              const added = addPanel(current, screen.id, made.panel, at, made.screen)
-              if (!added) return
-              edit(added.doc)
-              go({ name: 'panel', screenId: screen.id, index: added.index })
+            onSave={save}
+            onDiscard={() => {
+              writeDraft(null)
+              setNotice(null)
             }}
+            onGo={go}
           />
         )}
       </Show>
 
-      <Show
-        when={(() => {
-          const v = view()
-          if (v.name !== 'panel') return undefined
-          const screen = findScreen(doc(), v.screenId)
-          const panel = screen ? orderedPanels(doc(), screen)[v.index] : undefined
-          return screen && panel ? { screen, panel, index: v.index } : undefined
-        })()}
-      >
+      <Show when={editTarget()}>
         {(target) => (
-          <PanelView
+          <EditView
             m={m()}
             app={props.app}
             doc={doc()}
             screen={target().screen}
             panel={target().panel}
             index={target().index}
-            locked={locked(target().screen.id, target().panel)}
             isLocked={props.isLocked}
             types={props.addableTypes ?? DEFAULT_ADDABLE}
             builtins={props.builtins ?? []}
@@ -360,19 +335,223 @@ export function PanelEditor(props: PanelEditorProps) {
             urgent={props.urgent ?? false}
             asks={props.asks?.(target().screen.id) ?? []}
             limits={props.limits}
-            notes={props.panelNotes?.(target().screen.id, target().panel) ?? []}
-            issues={issuesAt(target().screen.id, {
-              index: target().index,
-              ...(target().panel.pos !== undefined ? { pos: target().panel.pos } : {}),
-            })}
-            describe={props.describe}
+            errorLines={errorLines()}
             newPanelDefaults={props.newPanelDefaults}
-            headingRef={(el) => (headingEl = el)}
-            onBack={() => go({ name: 'screen', screenId: target().screen.id })}
-            onOpenScreen={(screenId) => go({ name: 'screen', screenId })}
-            onMoved={(index) => setView({ name: 'panel', screenId: target().screen.id, index })}
-            onRemoved={() => go({ name: 'screen', screenId: target().screen.id })}
+            onDone={() => home(target().screen.id)}
+            onOpenScreen={(id) => home(id)}
+            onMove={() => go({ name: 'move', screenId: target().screen.id, index: target().index })}
             onEdit={edit}
+          />
+        )}
+      </Show>
+
+      <Show when={current('add')}>
+        {(v) => (
+          <div class="mm-view mm-choose mm-add-view">
+            <h3 class="mm-heading mm-sr-only" tabindex="-1">
+              {m().add}
+            </h3>
+            <For each={props.addableTypes ?? DEFAULT_ADDABLE}>
+              {(type) => (
+                <button
+                  type="button"
+                  class="mm-button mm-type-button"
+                  data-type={type}
+                  onClick={() => addPanelOfType(type, v())}
+                >
+                  {m().types[type]}
+                </button>
+              )}
+            </For>
+            <button type="button" class="mm-button mm-primary mm-cancel" onClick={() => home()}>
+              {m().cancel}
+            </button>
+          </div>
+        )}
+      </Show>
+
+      <Show
+        when={(() => {
+          const v = current('move')
+          const screen = v ? findScreen(doc(), v.screenId) : undefined
+          return v && screen ? { screen, index: v.index } : undefined
+        })()}
+      >
+        {(target) => (
+          <div class="mm-view mm-screen mm-move-view">
+            <h3 class="mm-heading mm-sr-only" tabindex="-1">
+              {m().move}
+            </h3>
+            <Grid
+              app={props.app}
+              doc={doc()}
+              screen={target().screen}
+              fixedLabels={fixedOf(target().screen)}
+              cell={(row) => {
+                const to = row.kind === 'free' ? row.pos : row.kind === 'panel' ? row.index : -1
+                const place =
+                  layoutOf(props.app) === 'pos' && row.kind === 'panel' ? (row.panel.pos ?? -1) : to
+                const moved =
+                  row.kind === 'fixed'
+                    ? null
+                    : placePanel(doc(), target().screen.id, target().index, place, props.isLocked)
+                const self = row.kind === 'panel' && row.index === target().index
+                const label = row.kind === 'panel' ? labelOf(row.panel, m()) : ''
+                return (
+                  <div
+                    class="mm-cell"
+                    classList={{
+                      'mm-fixed': row.kind === 'fixed',
+                      'mm-free': row.kind === 'free',
+                      'mm-moving': self,
+                    }}
+                  >
+                    <Show
+                      when={moved}
+                      fallback={
+                        <span class="mm-face">
+                          <span class="mm-name">{row.kind === 'fixed' ? row.label : label}</span>
+                        </span>
+                      }
+                    >
+                      {(next) => (
+                        <button
+                          type="button"
+                          class="mm-face mm-destination"
+                          onClick={() => {
+                            const id = target().screen.id
+                            edit(next())
+                            home(id)
+                          }}
+                        >
+                          <span class="mm-name">{label}</span>
+                          <span class="mm-sub">{m().moveHere}</span>
+                        </button>
+                      )}
+                    </Show>
+                  </div>
+                )
+              }}
+            />
+            <div class="mm-bottom">
+              <button type="button" class="mm-button mm-cancel" onClick={() => home()}>
+                {m().cancel}
+              </button>
+            </div>
+          </div>
+        )}
+      </Show>
+
+      <Show when={current('reset')}>
+        {(v) => {
+          const next = () =>
+            v().target === 'all' ? props.standard : resetScreen(doc(), props.standard, v().screenId)
+          return (
+            <Show
+              when={v().target}
+              fallback={
+                <div class="mm-view mm-choose mm-reset-view">
+                  <h3 class="mm-heading mm-sr-only" tabindex="-1">
+                    {m().reset}
+                  </h3>
+                  <button
+                    type="button"
+                    class="mm-button mm-reset-screen"
+                    disabled={
+                      !findScreen(props.standard, v().screenId) ||
+                      sameDoc(resetScreen(doc(), props.standard, v().screenId), doc())
+                    }
+                    onClick={() => go({ ...v(), target: 'screen' })}
+                  >
+                    {m().resetScreen}
+                  </button>
+                  <button
+                    type="button"
+                    class="mm-button mm-reset-all"
+                    onClick={() => go({ ...v(), target: 'all' })}
+                  >
+                    {m().resetAll}
+                  </button>
+                  <button
+                    type="button"
+                    class="mm-button mm-primary mm-cancel"
+                    onClick={() => home()}
+                  >
+                    {m().cancel}
+                  </button>
+                </div>
+              }
+            >
+              <Preview
+                m={m()}
+                app={props.app}
+                before={doc()}
+                after={next()}
+                start={v().screenId}
+                fixedLabels={fixedOf}
+                icon={props.icon}
+                yes={m().resetDo}
+                onCancel={() => home()}
+                onYes={() => {
+                  const id = v().screenId
+                  if (v().target === 'all') {
+                    writeDraft(null)
+                    const saved = props.save(null)
+                    home(id)
+                    if (!saved) fail()
+                  } else {
+                    edit(next())
+                    home(id)
+                  }
+                }}
+              />
+            </Show>
+          )
+        }}
+      </Show>
+
+      <Show when={current('additions')}>
+        {(v) => (
+          <Additions
+            m={m()}
+            app={props.app}
+            doc={doc()}
+            standard={props.standard}
+            fixedLabels={fixedOf}
+            icon={props.icon}
+            insertIndex={props.insertIndex}
+            onEdit={edit}
+            onClose={() => home(v().screenId)}
+          />
+        )}
+      </Show>
+
+      <Show when={current('load')}>
+        {(v) => (
+          <Preview
+            m={m()}
+            app={props.app}
+            before={v().file.current}
+            after={v().file.doc}
+            start={v().screenId}
+            fixedLabels={fixedOf}
+            icon={props.icon}
+            yes={m().fileLoadDo}
+            language={v().file.language}
+            warnings={v().file.warnings}
+            onCancel={() => home()}
+            onYes={() => {
+              const { doc: next, language } = v().file
+              const saved = props.file?.apply(next) ?? false
+              if (saved && !language) writeDraft(null)
+              home()
+              if (!saved) fail()
+              else
+                setNotice({
+                  error: false,
+                  lines: [language ? `${m().fileLoaded}（${language}）` : m().fileLoaded],
+                })
+            }}
           />
         )}
       </Show>
@@ -380,261 +559,9 @@ export function PanelEditor(props: PanelEditorProps) {
   )
 }
 
-// ---- 保存の欄(どの画面でも上に出す) ----
+// ---- マス目 ----
 
-function SaveBar(props: {
-  m: EditorMessages
-  dirty: boolean
-  notice: 'saved' | 'failed' | 'notSaved' | null
-  result: MasumelCheckResult
-  describe: (issue: MasumelIssue) => string
-  onSave: () => void
-  onDiscard: () => void
-}) {
-  return (
-    <div class="mm-savebar">
-      <Show when={props.notice === 'saved'}>
-        <p class="mm-status" role="status">
-          {props.m.savedNow}
-        </p>
-      </Show>
-      <Show when={props.notice === 'failed'}>
-        <p class="mm-status mm-error" role="alert">
-          {props.m.saveFailed}
-        </p>
-      </Show>
-      <Show when={props.notice === 'notSaved'}>
-        <p class="mm-status mm-error" role="alert">
-          {props.m.notSaved}
-        </p>
-      </Show>
-      <Show when={props.dirty}>
-        <p class="mm-status mm-warn" role="status">
-          {props.m.unsaved}
-        </p>
-      </Show>
-      <Show when={props.dirty || props.result.errors.length > 0}>
-        <IssueList
-          title={props.m.errorsTitle}
-          kind="error"
-          issues={props.result.errors}
-          describe={props.describe}
-        />
-      </Show>
-      <Show when={props.dirty}>
-        <IssueList
-          title={props.m.warningsTitle}
-          kind="warn"
-          issues={props.result.warnings}
-          describe={props.describe}
-        />
-      </Show>
-      <Show when={props.dirty}>
-        <div class="mm-actions">
-          <TwoStep
-            m={props.m}
-            label={props.m.discard}
-            confirmLabel={props.m.discardConfirm}
-            warning={props.m.discardWarning}
-            class="mm-discard"
-            onConfirm={props.onDiscard}
-          />
-          <button type="button" class="mm-button mm-primary mm-save" onClick={() => props.onSave()}>
-            {props.m.save}
-          </button>
-        </div>
-      </Show>
-    </div>
-  )
-}
-
-function IssueList(props: {
-  title?: string
-  kind: 'error' | 'warn'
-  issues: MasumelIssue[]
-  describe: (issue: MasumelIssue) => string
-}) {
-  return (
-    <Show when={props.issues.length > 0}>
-      <div class={`mm-issues mm-issues-${props.kind}`}>
-        <Show when={props.title}>
-          <p class="mm-issues-title">{props.title}</p>
-        </Show>
-        <ul>
-          <For each={props.issues}>{(issue) => <li>{props.describe(issue)}</li>}</For>
-        </ul>
-      </div>
-    </Show>
-  )
-}
-
-// ---- ① 画面の一覧 ----
-
-function ScreensView(props: {
-  m: EditorMessages
-  app: MasumelApp
-  doc: MasumelDoc
-  standard: MasumelDoc
-  outline: ReturnType<typeof screenOutline>
-  pathOf: (screenId: string) => string
-  headingRef: (el: HTMLHeadingElement) => void
-  onOpen: (screenId: string) => void
-  onEdit: (doc: MasumelDoc) => void
-  onResetAll: () => void
-  insertIndex?: (screen: ScreenDef, panel: PanelDef) => number
-}) {
-  const count = (screen: ScreenDef) => screen.panels.filter((p) => p.type !== 'empty').length
-  return (
-    <div class="mm-view mm-screens">
-      <h3 class="mm-heading" tabindex="-1" ref={props.headingRef}>
-        {props.m.screensTitle}
-      </h3>
-      <p class="mm-note">{props.m.screensLead}</p>
-      <ul class="mm-screen-list">
-        <For each={props.outline}>
-          {(item) => (
-            <li class="mm-screen-item" style={{ '--mm-depth': String(item.depth) }}>
-              <button
-                type="button"
-                class="mm-row-button mm-screen-button"
-                aria-label={props.m.screenButton(
-                  item.path.length === 0 ? item.screen.title : item.path.join(' › '),
-                  props.m.panelCount(count(item.screen), panelCapacity(props.app, item.screen)),
-                )}
-                onClick={() => props.onOpen(item.screen.id)}
-              >
-                <span class="mm-row-label">
-                  {item.path.length === 0 ? item.screen.title : item.path[item.path.length - 1]}
-                </span>
-                <span class="mm-row-meta">
-                  {props.m.panelCount(count(item.screen), panelCapacity(props.app, item.screen))}
-                </span>
-              </button>
-            </li>
-          )}
-        </For>
-      </ul>
-
-      {/* 取り込んだファイルにある、どの画面からも進めない画面は、パネルの画面に出ないので消せるようにする */}
-      <Show when={unreachableScreens(props.doc).length}>
-        {(n) => (
-          <div class="mm-unreachable">
-            <p class="mm-note">{props.m.unreachableNote(n())}</p>
-            <TwoStep
-              m={props.m}
-              label={props.m.removeUnreachable}
-              confirmLabel={props.m.removeUnreachableConfirm}
-              warning={props.m.removeUnreachableWarning(n())}
-              class="mm-remove-unreachable"
-              onConfirm={() => props.onEdit(removeUnreachableScreens(props.doc))}
-            />
-          </div>
-        )}
-      </Show>
-
-      {/* 標準ツリーより古い base のときだけ出す(新しい・読めない base を「確かめた」で古くしないため) */}
-      <Show when={isOlderBase(props.doc.base, props.standard.base)}>
-        <Additions
-          m={props.m}
-          doc={props.doc}
-          standard={props.standard}
-          pathOf={props.pathOf}
-          onEdit={props.onEdit}
-          insertIndex={props.insertIndex}
-        />
-      </Show>
-
-      {/* 今のパネルが標準と同じでも出す(保存した値に誤りがあって標準で開いているときに、保存を消すため) */}
-      <div class="mm-reset">
-        <TwoStep
-          m={props.m}
-          label={props.m.resetAll}
-          confirmLabel={props.m.resetAllConfirm}
-          warning={props.m.resetAllWarning}
-          class="mm-reset-all"
-          onConfirm={props.onResetAll}
-        />
-      </div>
-    </div>
-  )
-}
-
-/** 標準に増えたパネル(仕様 §12.2)。保存したパネルの base が今の標準ツリーより古いときだけ出す */
-function Additions(props: {
-  m: EditorMessages
-  doc: MasumelDoc
-  standard: MasumelDoc
-  pathOf: (screenId: string) => string
-  onEdit: (doc: MasumelDoc) => void
-  insertIndex?: (screen: ScreenDef, panel: PanelDef) => number
-}) {
-  const list = createMemo(() => standardAdditions(props.doc, props.standard))
-  const place = (addition: StandardAddition): number | undefined => {
-    const screen = findScreen(props.doc, addition.screenId)
-    if (!screen || props.doc.app === 'esuna') return undefined
-    return props.insertIndex?.(screen, addition.panel)
-  }
-  const tryAdd = (addition: StandardAddition) =>
-    addStandardPanel(props.doc, props.standard, addition, place(addition))
-  return (
-    <div class="mm-additions">
-      <h4 class="mm-subheading">{props.m.additionsTitle}</h4>
-      <p class="mm-note">{props.m.additionsLead(props.doc.base, props.standard.base)}</p>
-      <Show when={list().length > 0} fallback={<p class="mm-note">{props.m.additionsNone}</p>}>
-        <ul class="mm-addition-list">
-          <For each={list()}>
-            {(addition) => (
-              <li class="mm-addition">
-                <span class="mm-row-label">
-                  {props.m.additionItem(
-                    props.pathOf(addition.screenId),
-                    addition.panel.type === 'empty' ? '' : addition.panel.label,
-                  )}
-                </span>
-                <Show when={addition.screens > 0}>
-                  <span class="mm-note">{props.m.additionScreens(addition.screens)}</span>
-                </Show>
-                <Show
-                  when={tryAdd(addition)}
-                  fallback={<span class="mm-note">{props.m.additionFull}</span>}
-                >
-                  {(next) => (
-                    <button
-                      type="button"
-                      class="mm-button mm-add-addition"
-                      aria-label={props.m.addAdditionFor(
-                        props.m.additionItem(
-                          props.pathOf(addition.screenId),
-                          addition.panel.type === 'empty' ? '' : addition.panel.label,
-                        ),
-                      )}
-                      onClick={() => props.onEdit(next())}
-                    >
-                      {props.m.addAddition}
-                    </button>
-                  )}
-                </Show>
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
-      <div class="mm-actions">
-        <button
-          type="button"
-          class="mm-button mm-additions-done"
-          onClick={() => props.onEdit({ ...props.doc, base: props.standard.base })}
-        >
-          {props.m.additionsDone}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-// ---- ② 画面のパネル ----
-
-/** 画面の 1 行(固定マス・パネル・空きマス)。esuna はマスの番号の順、libra は固定マスの後に並び順 */
+/** 画面の 1 マス(固定マス・パネル・空きマス)。esuna はマスの番号の順、libra は固定マスの後に並び順 */
 type Row =
   | { kind: 'fixed'; label: string; pos?: number }
   | { kind: 'panel'; panel: PanelDef; index: number }
@@ -643,9 +570,12 @@ type Row =
 function rowsOf(app: MasumelApp, doc: MasumelDoc, screen: ScreenDef, fixed: string[]): Row[] {
   const panels = orderedPanels(doc, screen)
   if (layoutOf(app) === 'order') {
+    const free = Math.max(0, panelCapacity(app, screen) - panels.length)
     return [
       ...fixed.map((label): Row => ({ kind: 'fixed', label })),
       ...panels.map((panel, index): Row => ({ kind: 'panel', panel, index })),
+      // 空きマスの pos は、移動先の添字(末尾)に使う
+      ...Array.from({ length: free }, (_, i): Row => ({ kind: 'free', pos: panels.length + i })),
     ]
   }
   const fixedPos = fixedPositions(screen)
@@ -658,319 +588,628 @@ function rowsOf(app: MasumelApp, doc: MasumelDoc, screen: ScreenDef, fixed: stri
     }
     if (!positionsOf(screen).includes(pos)) continue
     const index = panels.findIndex((p) => p.pos === pos)
-    rows.push(index >= 0 ? { kind: 'panel', panel: panels[index], index } : { kind: 'free', pos })
+    if (index >= 0 && panels[index].type !== 'empty')
+      rows.push({ kind: 'panel', panel: panels[index], index })
+    else rows.push({ kind: 'free', pos })
   }
   return rows
 }
 
-function ScreenView(props: {
+function labelOf(panel: PanelDef, m: EditorMessages): string {
+  return panel.type === 'empty' ? m.emptyCell : panel.label
+}
+
+function Grid(props: {
+  app: MasumelApp
+  doc: MasumelDoc
+  screen: ScreenDef
+  fixedLabels: string[]
+  cell: (row: Row) => JSX.Element
+}) {
+  return (
+    <div class="mm-grid">
+      <For each={rowsOf(props.app, props.doc, props.screen, props.fixedLabels)}>
+        {(row) => props.cell(row)}
+      </For>
+    </div>
+  )
+}
+
+function Face(props: {
+  panel: PanelDef
+  m: EditorMessages
+  icon?: (panel: PanelDef) => JSX.Element
+}) {
+  return (
+    <>
+      {props.icon?.(props.panel)}
+      <span class="mm-name">{labelOf(props.panel, props.m) || '—'}</span>
+    </>
+  )
+}
+
+function GridView(props: {
   m: EditorMessages
   app: MasumelApp
   doc: MasumelDoc
   standard: MasumelDoc
   screen: ScreenDef
-  root: boolean
   fixedLabels: string[]
   locked: (screenId: string, panel: PanelDef) => boolean
-  limits?: { label?: number; text?: number; title?: number }
-  note?: string
-  issues: { errors: MasumelIssue[]; warnings: MasumelIssue[] }
-  describe: (issue: MasumelIssue) => string
-  headingRef: (el: HTMLHeadingElement) => void
-  onBack: () => void
-  onOpenPanel: (index: number) => void
-  onOpenScreen: (screenId: string) => void
-  onAdd: (at?: number) => void
+  limits?: { title?: number; label?: number }
+  icon?: (panel: PanelDef) => JSX.Element
+  dirty: boolean
+  errorLines: string[]
+  badPanels: MasumelIssue[]
+  notice: { error: boolean; lines: string[] } | null
+  file?: PanelFile
+  savedDoc: MasumelDoc
+  onNotice: (notice: { error: boolean; lines: string[] } | null) => void
   onEdit: (doc: MasumelDoc) => void
+  onSave: () => void
+  onDiscard: () => void
+  onGo: (view: View) => void
 }) {
-  const rows = () => rowsOf(props.app, props.doc, props.screen, props.fixedLabels)
-  const free = () => freePositions(props.doc, props.screen.id)
-  const isLocked: LockedPanel = (screenId, panel) => props.locked(screenId, panel)
-  let listEl: HTMLOListElement | undefined
-  /**
-   * 前へ・後ろへで動かすと行を作り直すので、動かしたパネルの行の同じボタンへキーボードの位置を戻す。
-   * 端に着いて同じボタンが押せなくなったら、反対のボタン、それも押せなければパネルのボタンへ
-   */
-  const focusMoved = (index: number, delta: -1 | 1) =>
-    queueMicrotask(() => {
-      const row = listEl?.querySelector(`[data-panel-index="${index}"]`)
-      if (!row) return
-      const same = delta < 0 ? '.mm-move-up' : '.mm-move-down'
-      const other = delta < 0 ? '.mm-move-down' : '.mm-move-up'
-      const target = [same, other, '.mm-panel-button']
-        .map((sel) => row.querySelector<HTMLButtonElement>(sel))
-        .find((b) => b !== null && !b.disabled)
-      target?.focus()
-    })
-  const position = (row: Row, n: number) =>
-    layoutOf(props.app) === 'pos' && 'pos' in row && row.pos !== undefined
-      ? props.m.cellNumber(row.pos)
-      : row.kind === 'panel' && row.panel.pos !== undefined
-        ? props.m.cellNumber(row.panel.pos)
-        : props.m.orderNumber(n)
+  const parent = () =>
+    screenOutline(props.doc).find((o) => o.screen.id === props.screen.id)?.parentId
+  const additions = createMemo(() =>
+    isOlderBase(props.doc.base, props.standard.base)
+      ? standardAdditions(props.doc, props.standard).length
+      : 0,
+  )
+  const unreachable = () =>
+    isRootScreen(props.app, props.screen) ? unreachableScreens(props.doc).length : 0
+  const bad = (row: Row) =>
+    row.kind === 'panel' &&
+    props.badPanels.some(
+      (issue) =>
+        issue.screen?.id === props.screen.id &&
+        (row.panel.pos !== undefined && issue.pos !== undefined
+          ? issue.pos === row.panel.pos
+          : issue.panel === row.index + 1),
+    )
+
+  let fileInput: HTMLInputElement | undefined
+  // 最後に選んだファイルだけを使う(読み込みの完了の順で後勝ちが入れ替わらないように)
+  let generation = 0
+  let alive = true
+  onCleanup(() => (alive = false))
+  const choose = async (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    const mine = ++generation
+    // 同じファイルをもう一度選んでも change が起きるよう、選択をすぐ空に戻す
+    input.value = ''
+    props.onNotice(null)
+    if (!file || !props.file) return
+    const screenId = props.screen.id
+    let read: PanelFileRead
+    try {
+      read = await props.file.read(file)
+    } catch {
+      read = { ok: false, errors: [props.m.fileReadFailed] }
+    }
+    if (mine !== generation || !alive) return
+    if (read.ok) {
+      props.onGo({ name: 'load', screenId, file: read })
+      return
+    }
+    const lines = read.errors.slice(0, ISSUES_SHOWN)
+    if (read.errors.length > ISSUES_SHOWN)
+      lines.push(props.m.more(read.errors.length - ISSUES_SHOWN))
+    props.onNotice({ error: true, lines })
+  }
+  const save = () => {
+    if (!props.file) return
+    const blob = new Blob([serializeMasumel(props.savedDoc)], { type: 'application/yaml' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = props.file.name()
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    props.onNotice({ error: false, lines: [props.m.fileSaved(link.download)] })
+  }
+
   return (
     <div class="mm-view mm-screen">
-      <button type="button" class="mm-button mm-back" onClick={() => props.onBack()}>
-        {props.m.backToScreens}
-      </button>
-      <h3 class="mm-heading" tabindex="-1" ref={props.headingRef}>
-        {props.m.screenHeading(props.screen.title)}
+      <h3 class="mm-heading mm-sr-only" tabindex="-1">
+        {props.screen.title}
       </h3>
-      <label class="mm-field">
-        <span class="mm-field-name">{props.m.screenTitleField}</span>
+      <div class="mm-top">
         <input
           type="text"
           class="mm-input mm-screen-title"
+          aria-label={props.m.screenTitleField}
           value={props.screen.title}
           maxLength={props.limits?.title ?? props.limits?.label}
           onInput={(e) =>
             props.onEdit(setScreenTitle(props.doc, props.screen.id, e.currentTarget.value))
           }
         />
-      </label>
-      <Show when={props.note}>{(note) => <p class="mm-note">{note()}</p>}</Show>
-      <IssueList
-        title={props.m.errorsTitle}
-        kind="error"
-        issues={props.issues.errors}
-        describe={props.describe}
-      />
-      <IssueList
-        title={props.m.warningsTitle}
-        kind="warn"
-        issues={props.issues.warnings}
-        describe={props.describe}
-      />
+        <Show when={additions() > 0}>
+          <button
+            type="button"
+            class="mm-button mm-additions"
+            onClick={() => props.onGo({ name: 'additions', screenId: props.screen.id })}
+          >
+            {props.m.additions(additions())}
+          </button>
+        </Show>
+        <Show when={unreachable() > 0}>
+          <TwoStep
+            label={props.m.removeUnreachable(unreachable())}
+            confirmLabel={props.m.removeUnreachableConfirm}
+            class="mm-remove-unreachable"
+            onConfirm={() => props.onEdit(removeUnreachableScreens(props.doc))}
+          />
+        </Show>
+        <button
+          type="button"
+          class="mm-button mm-reset"
+          onClick={() => props.onGo({ name: 'reset', screenId: props.screen.id })}
+        >
+          {props.m.reset}
+        </button>
+      </div>
 
-      <ol class="mm-panel-list" ref={listEl}>
-        <For each={rows()}>
-          {(row, n) => (
-            <li
-              data-panel-index={row.kind === 'panel' ? row.index : undefined}
-              class="mm-panel-row"
-              classList={{
-                'mm-fixed': row.kind === 'fixed',
-                'mm-free': row.kind === 'free',
-                'mm-locked': row.kind === 'panel' && props.locked(props.screen.id, row.panel),
-                'mm-urgent':
-                  row.kind === 'panel' && row.panel.type === 'phrase' && row.panel.urgent === true,
-              }}
-            >
-              <span class="mm-position">{position(row, n() + 1)}</span>
-              <Show when={row.kind === 'fixed' && row}>
-                {(r) => (
-                  <span class="mm-row-static">
-                    <span class="mm-row-label">{r().label}</span>
-                    <span class="mm-tag">{props.m.fixedTag}</span>
-                  </span>
-                )}
-              </Show>
-              <Show when={row.kind === 'free' && row}>
-                {(r) => (
+      <Grid
+        app={props.app}
+        doc={props.doc}
+        screen={props.screen}
+        fixedLabels={props.fixedLabels}
+        cell={(row) => {
+          if (row.kind === 'fixed') {
+            // 下の画面の「戻る」だけは、押すと上の画面へ上がる
+            const up = () => row.label === props.fixedLabels[0] && parent() !== undefined
+            return (
+              <div class="mm-cell mm-fixed">
+                <Show
+                  when={up()}
+                  fallback={
+                    <span class="mm-face">
+                      <span class="mm-name">{row.label}</span>
+                    </span>
+                  }
+                >
                   <button
                     type="button"
-                    class="mm-row-button mm-add-here"
-                    onClick={() => props.onAdd(r().pos)}
+                    class="mm-face mm-up"
+                    onClick={() => props.onGo({ name: 'grid', screenId: parent() as string })}
                   >
-                    <span class="mm-row-label">{props.m.emptyCell}</span>
-                    <span class="mm-row-meta">{props.m.addHere}</span>
+                    <span class="mm-name">‹ {row.label}</span>
+                  </button>
+                </Show>
+              </div>
+            )
+          }
+          if (row.kind === 'free')
+            return (
+              <div class="mm-cell mm-free">
+                <button
+                  type="button"
+                  class="mm-face mm-add-here"
+                  onClick={() =>
+                    props.onGo({
+                      name: 'add',
+                      screenId: props.screen.id,
+                      ...(layoutOf(props.app) === 'pos' ? { pos: row.pos } : {}),
+                    })
+                  }
+                >
+                  <span class="mm-sub">{props.m.add}</span>
+                </button>
+              </div>
+            )
+          const isLocked = props.locked(props.screen.id, row.panel)
+          const urgent = row.panel.type === 'phrase' && row.panel.urgent === true
+          return (
+            <div
+              class="mm-cell"
+              data-panel-index={row.index}
+              classList={{ 'mm-fixed': isLocked, 'mm-urgent': urgent, 'mm-bad': bad(row) }}
+            >
+              <Show
+                when={!isLocked}
+                fallback={
+                  <span class="mm-face">
+                    <Face panel={row.panel} m={props.m} icon={props.icon} />
+                  </span>
+                }
+              >
+                <button
+                  type="button"
+                  class="mm-face mm-panel-button"
+                  onClick={() =>
+                    props.onGo({ name: 'edit', screenId: props.screen.id, index: row.index })
+                  }
+                >
+                  <Face panel={row.panel} m={props.m} icon={props.icon} />
+                  <Show when={urgent}>
+                    <span class="mm-sr-only">{props.m.urgentTag}</span>
+                  </Show>
+                </button>
+              </Show>
+              <Show when={row.panel.type === 'screen' && row.panel}>
+                {(p) => (
+                  <button
+                    type="button"
+                    class="mm-button mm-open-screen"
+                    aria-label={props.m.openFor(p().label)}
+                    onClick={() => props.onGo({ name: 'grid', screenId: p().to })}
+                  >
+                    {props.m.open} ›
                   </button>
                 )}
               </Show>
-              <Show when={row.kind === 'panel' && row}>
-                {(r) => (
-                  <PanelRow
-                    m={props.m}
-                    doc={props.doc}
-                    screenId={props.screen.id}
-                    panel={r().panel}
-                    index={r().index}
-                    locked={props.locked(props.screen.id, r().panel)}
-                    movable={!(r().panel.type === 'empty' && layoutOf(props.app) === 'pos')}
-                    isLocked={isLocked}
-                    onMoved={focusMoved}
-                    onOpen={() =>
-                      r().panel.type === 'empty' && layoutOf(props.app) === 'pos'
-                        ? props.onAdd(r().panel.pos)
-                        : props.onOpenPanel(r().index)
-                    }
-                    onOpenScreen={props.onOpenScreen}
-                    onEdit={props.onEdit}
-                  />
-                )}
-              </Show>
-            </li>
-          )}
-        </For>
-      </ol>
+            </div>
+          )
+        }}
+      />
 
-      <Show when={layoutOf(props.app) === 'order'}>
-        <Show when={free().length > 0} fallback={<p class="mm-note mm-full">{props.m.full}</p>}>
-          <p class="mm-note">{props.m.freeCells(free().length)}</p>
+      <div class="mm-bottom">
+        <Show when={props.notice}>
+          {(notice) => <Lines lines={notice().lines} error={notice().error} />}
+        </Show>
+        <Show when={props.errorLines.length > 0}>
+          <Lines lines={props.errorLines} error />
+        </Show>
+        <Show
+          when={props.dirty}
+          fallback={
+            <Show when={props.file}>
+              <div class="mm-actions">
+                <button type="button" class="mm-button mm-file-save" onClick={save}>
+                  {props.m.fileSave}
+                </button>
+                <button
+                  type="button"
+                  class="mm-button mm-file-load"
+                  onClick={() => fileInput?.click()}
+                >
+                  {props.m.fileLoad}
+                </button>
+              </div>
+              <input
+                ref={fileInput}
+                type="file"
+                class="mm-file-input"
+                accept=".yaml,.yml,application/yaml,text/yaml"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={choose}
+              />
+            </Show>
+          }
+        >
           <div class="mm-actions">
-            <button type="button" class="mm-button mm-add" onClick={() => props.onAdd()}>
-              {props.m.addPanel}
+            <TwoStep
+              label={props.m.discard}
+              confirmLabel={props.m.discardConfirm}
+              class="mm-discard"
+              onConfirm={props.onDiscard}
+            />
+            <button
+              type="button"
+              class="mm-button mm-primary mm-save"
+              disabled={props.errorLines.length > 0}
+              onClick={() => props.onSave()}
+            >
+              {props.m.confirm}
             </button>
           </div>
         </Show>
-      </Show>
+      </div>
+    </div>
+  )
+}
 
-      <Show
-        when={
-          findScreen(props.standard, props.screen.id) &&
-          !sameDoc(resetScreen(props.doc, props.standard, props.screen.id), props.doc)
-        }
-      >
-        <div class="mm-reset">
-          <TwoStep
-            m={props.m}
-            label={props.m.resetScreen}
-            confirmLabel={props.m.resetScreenConfirm}
-            warning={props.m.resetScreenWarning}
-            class="mm-reset-screen"
-            onConfirm={() => props.onEdit(resetScreen(props.doc, props.standard, props.screen.id))}
-          />
-        </div>
+/** 起きたときだけ出す短い文 */
+function Lines(props: { lines: string[]; error?: boolean }) {
+  return (
+    <div
+      class="mm-status"
+      classList={{ 'mm-error': props.error }}
+      role={props.error ? 'alert' : 'status'}
+    >
+      <For each={props.lines}>{(line) => <p>{line}</p>}</For>
+    </div>
+  )
+}
+
+// ---- 変わるマスを見せる確認(読み込み・標準に戻す・増えたパネル) ----
+
+function Pager(props: {
+  m: EditorMessages
+  title: string
+  page: number
+  pages: number
+  onPage: (page: number) => void
+}) {
+  return (
+    <div class="mm-top mm-pager">
+      <Show when={props.pages > 1}>
+        <button
+          type="button"
+          class="mm-button mm-prev-page"
+          aria-label={props.m.previousPage}
+          disabled={props.page === 0}
+          onClick={() => props.onPage(props.page - 1)}
+        >
+          ‹
+        </button>
+      </Show>
+      <h3 class="mm-heading" tabindex="-1">
+        {props.title}
+        <Show when={props.pages > 1}>
+          <span class="mm-count">
+            {props.page + 1} / {props.pages}
+          </span>
+        </Show>
+      </h3>
+      <Show when={props.pages > 1}>
+        <button
+          type="button"
+          class="mm-button mm-next-page"
+          aria-label={props.m.nextPage}
+          disabled={props.page === props.pages - 1}
+          onClick={() => props.onPage(props.page + 1)}
+        >
+          ›
+        </button>
       </Show>
     </div>
   )
 }
 
-function PanelRow(props: {
+/** マスの中身を比べる鍵。libra は並びの添字、esuna はマスの番号で対応させる */
+function cellKey(row: Row): string {
+  if (row.kind !== 'panel') return ''
+  const { pos: _pos, ...panel } = row.panel
+  return row.panel.type === 'empty' ? '' : JSON.stringify(panel)
+}
+
+/** 変わる後のマス目。changed が true を返すマスに色を付ける */
+function ResultGrid(props: {
   m: EditorMessages
+  app: MasumelApp
   doc: MasumelDoc
-  screenId: string
-  panel: PanelDef
-  index: number
-  locked: boolean
-  /** 前へ・後ろへを出すか(esuna の空きマスには出さない。空きマスは、ほかのパネルを動かして使う) */
-  movable: boolean
-  isLocked: LockedPanel
-  /** 動かした後の、パネルの見える順の添字 */
-  onMoved: (index: number, delta: -1 | 1) => void
-  onOpen: () => void
-  onOpenScreen: (screenId: string) => void
-  onEdit: (doc: MasumelDoc) => void
+  screen: ScreenDef
+  fixedLabels: string[]
+  icon?: (panel: PanelDef) => JSX.Element
+  changed: (row: Row, at: number) => boolean
 }) {
-  const label = () => (props.panel.type === 'empty' ? props.m.emptyCell : props.panel.label)
-  const move = (delta: -1 | 1) => {
-    const moved = movePanel(props.doc, props.screenId, props.index, delta, props.isLocked)
-    props.onEdit(moved.doc)
-    props.onMoved(moved.index, delta)
+  const rows = createMemo(() =>
+    rowsOf(props.app, props.doc, props.screen, props.fixedLabels).map((row, at) => ({ row, at })),
+  )
+  return (
+    <div class="mm-grid">
+      <For each={rows()}>
+        {({ row, at }) => {
+          const changed = () => props.changed(row, at)
+          return (
+            <div
+              class="mm-cell"
+              classList={{
+                'mm-fixed': row.kind === 'fixed',
+                'mm-free': row.kind === 'free',
+                'mm-urgent':
+                  row.kind === 'panel' && row.panel.type === 'phrase' && row.panel.urgent === true,
+                'mm-changed': changed(),
+              }}
+            >
+              <span class="mm-face">
+                <Show when={row.kind === 'fixed' && row}>
+                  {(r) => <span class="mm-name">{r().label}</span>}
+                </Show>
+                <Show when={row.kind === 'panel' && row}>
+                  {(r) => <Face panel={r().panel} m={props.m} icon={props.icon} />}
+                </Show>
+                <Show when={changed()}>
+                  <span class="mm-sr-only">{props.m.changedCell}</span>
+                </Show>
+              </span>
+            </div>
+          )
+        }}
+      </For>
+    </div>
+  )
+}
+
+/** before を after に置き換えると変わる画面を、1 画面ずつ左右で送って見せる */
+function Preview(props: {
+  m: EditorMessages
+  app: MasumelApp
+  before: MasumelDoc
+  after: MasumelDoc
+  /** 変わる画面が無いときに出す画面 */
+  start: string
+  fixedLabels: (screen: ScreenDef) => string[]
+  icon?: (panel: PanelDef) => JSX.Element
+  yes: string
+  language?: string
+  warnings?: string[]
+  onCancel: () => void
+  onYes: () => void
+}) {
+  const pages = createMemo(() => {
+    const changes = compareMasumel(props.before, props.after)
+    const ids = [...changes.changed, ...changes.added, ...changes.removed].map((s) => s.id)
+    if (ids.length) return ids
+    return [findScreen(props.after, props.start) ? props.start : (props.after.screens[0]?.id ?? '')]
+  })
+  const [page, setPage] = createSignal(0)
+  const at = () => Math.min(page(), pages().length - 1)
+  const shown = () => {
+    const id = pages()[at()]
+    const after = findScreen(props.after, id)
+    const before = findScreen(props.before, id)
+    const reached = screenOutline(props.after).some((o) => o.screen.id === id)
+    return after && reached
+      ? { doc: props.after, screen: after, before, removed: false }
+      : { doc: props.before, screen: before as ScreenDef, before, removed: true }
+  }
+  const title = () =>
+    [
+      shown().screen.title,
+      props.language ? `（${props.language}）` : '',
+      shown().removed ? `（${props.m.removedScreen}）` : '',
+    ].join('')
+  return (
+    <div class="mm-view mm-screen mm-preview">
+      <Pager m={props.m} title={title()} page={at()} pages={pages().length} onPage={setPage} />
+      <Show when={shown()} keyed>
+        {(target) => {
+          const before = target.before
+            ? rowsOf(props.app, props.before, target.before, props.fixedLabels(target.before))
+            : []
+          return (
+            <ResultGrid
+              m={props.m}
+              app={props.app}
+              doc={target.doc}
+              screen={target.screen}
+              fixedLabels={props.fixedLabels(target.screen)}
+              icon={props.icon}
+              changed={(row, i) =>
+                row.kind !== 'fixed' &&
+                (target.removed || cellKey(row) !== (before[i] ? cellKey(before[i]) : ''))
+              }
+            />
+          )
+        }}
+      </Show>
+      <div class="mm-bottom">
+        <Show when={props.warnings?.length}>
+          <Lines
+            lines={[
+              ...(props.warnings as string[]).slice(0, ISSUES_SHOWN),
+              ...((props.warnings as string[]).length > ISSUES_SHOWN
+                ? [props.m.more((props.warnings as string[]).length - ISSUES_SHOWN)]
+                : []),
+            ]}
+          />
+        </Show>
+        <div class="mm-actions">
+          <button type="button" class="mm-button mm-cancel" onClick={() => props.onCancel()}>
+            {props.m.cancel}
+          </button>
+          <button type="button" class="mm-button mm-primary mm-yes" onClick={() => props.onYes()}>
+            {props.yes}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 標準に増えたパネル(仕様 §12.2)。1 つずつ、足した後のマス目を見せる */
+function Additions(props: {
+  m: EditorMessages
+  app: MasumelApp
+  doc: MasumelDoc
+  standard: MasumelDoc
+  fixedLabels: (screen: ScreenDef) => string[]
+  icon?: (panel: PanelDef) => JSX.Element
+  insertIndex?: (screen: ScreenDef, panel: PanelDef) => number
+  onEdit: (doc: MasumelDoc) => void
+  onClose: () => void
+}) {
+  const list = createMemo(() => standardAdditions(props.doc, props.standard))
+  const [page, setPage] = createSignal(0)
+  const at = () => Math.max(0, Math.min(page(), list().length - 1))
+  const place = (addition: StandardAddition): number | undefined => {
+    const screen = findScreen(props.doc, addition.screenId)
+    if (!screen || props.app === 'esuna') return undefined
+    return props.insertIndex?.(screen, addition.panel)
+  }
+  const shown = createMemo(() => {
+    const addition = list()[at()]
+    if (!addition) return undefined
+    const next = addStandardPanel(props.doc, props.standard, addition, place(addition))
+    const doc = next ?? props.doc
+    const screen = findScreen(doc, addition.screenId) as ScreenDef
+    return { addition, next, doc, screen }
+  })
+  const add = () => {
+    const next = shown()?.next
+    if (!next) return
+    const last = list().length === 1
+    props.onEdit(next)
+    if (last) props.onClose()
   }
   return (
-    <>
-      <button
-        type="button"
-        class="mm-row-button mm-panel-button"
-        onClick={() => props.onOpen()}
-        disabled={props.locked}
-      >
-        <span class="mm-row-label">{label() || '—'}</span>
-        <span class="mm-row-meta">
-          {props.m.types[props.panel.type]}
-          <Show when={props.panel.type === 'phrase' && props.panel.urgent}>
-            {' '}
-            <span class="mm-tag mm-tag-urgent">{props.m.urgentTag}</span>
-          </Show>
-          <Show when={props.locked}>
-            {' '}
-            <span class="mm-tag">{props.m.lockedTag}</span>
-          </Show>
-        </span>
-      </button>
-      <Show when={!props.locked}>
-        <span class="mm-row-actions">
-          <Show when={props.movable}>
-            <button
-              type="button"
-              class="mm-icon-button mm-move-up"
-              aria-label={`${label()} ${props.m.moveUp}`}
-              title={props.m.moveUp}
-              disabled={!canMovePanel(props.doc, props.screenId, props.index, -1, props.isLocked)}
-              onClick={() => move(-1)}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              class="mm-icon-button mm-move-down"
-              aria-label={`${label()} ${props.m.moveDown}`}
-              title={props.m.moveDown}
-              disabled={!canMovePanel(props.doc, props.screenId, props.index, 1, props.isLocked)}
-              onClick={() => move(1)}
-            >
-              ↓
-            </button>
-          </Show>
-          <Show when={props.panel.type === 'screen' && props.panel}>
-            {(p) => (
-              <button
-                type="button"
-                class="mm-button mm-open-screen"
-                aria-label={`${p().label} ${props.m.open}`}
-                onClick={() => props.onOpenScreen(p().to)}
-              >
-                {props.m.open}
-              </button>
-            )}
-          </Show>
-        </span>
-      </Show>
-    </>
+    <Show when={shown()} keyed>
+      {(target) => {
+        const before = findScreen(props.doc, target.addition.screenId) as ScreenDef
+        const keys = new Set(
+          rowsOf(props.app, props.doc, before, props.fixedLabels(before)).map(cellKey),
+        )
+        return (
+          <div class="mm-view mm-screen mm-additions-view">
+            <Pager
+              m={props.m}
+              title={target.screen.title}
+              page={at()}
+              pages={list().length}
+              onPage={setPage}
+            />
+            <ResultGrid
+              m={props.m}
+              app={props.app}
+              doc={target.doc}
+              screen={target.screen}
+              fixedLabels={props.fixedLabels(target.screen)}
+              icon={props.icon}
+              changed={(row) => row.kind === 'panel' && !keys.has(cellKey(row))}
+            />
+            <div class="mm-bottom">
+              <Show when={!target.next}>
+                <Lines lines={[props.m.additionFull]} error />
+              </Show>
+              <div class="mm-actions">
+                <button type="button" class="mm-button mm-cancel" onClick={() => props.onClose()}>
+                  {props.m.cancel}
+                </button>
+                <button
+                  type="button"
+                  class="mm-button mm-additions-done"
+                  onClick={() => {
+                    props.onEdit({ ...props.doc, base: props.standard.base })
+                    props.onClose()
+                  }}
+                >
+                  {props.m.additionSkip}
+                </button>
+                <button
+                  type="button"
+                  class="mm-button mm-primary mm-add-addition"
+                  disabled={!target.next}
+                  onClick={add}
+                >
+                  {props.m.additionDo}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      }}
+    </Show>
   )
 }
 
-// ---- ④ 足すパネルの種類 ----
+// ---- 1 つのパネルを直す(マス目と入れ替わる) ----
 
-function AddView(props: {
-  m: EditorMessages
-  types: readonly PanelType[]
-  title: string
-  headingRef: (el: HTMLHeadingElement) => void
-  onBack: () => void
-  onChoose: (type: PanelType) => void
-}) {
-  return (
-    <div class="mm-view mm-add-view">
-      <button type="button" class="mm-button mm-back" onClick={() => props.onBack()}>
-        {props.m.backToPanels(props.title)}
-      </button>
-      <h3 class="mm-heading" tabindex="-1" ref={props.headingRef}>
-        {props.m.addTitle}
-      </h3>
-      <p class="mm-note">{props.m.addLead}</p>
-      <ul class="mm-type-list">
-        <For each={props.types}>
-          {(type) => (
-            <li>
-              <button
-                type="button"
-                class="mm-row-button mm-type-button"
-                data-type={type}
-                onClick={() => props.onChoose(type)}
-              >
-                <span class="mm-row-label">{props.m.types[type]}</span>
-                <span class="mm-row-meta">{props.m.typeHelp[type]}</span>
-              </button>
-            </li>
-          )}
-        </For>
-      </ul>
-    </div>
-  )
-}
-
-// ---- ③ パネル 1 つ ----
-
-function PanelView(props: {
+function EditView(props: {
   m: EditorMessages
   app: MasumelApp
   doc: MasumelDoc
   screen: ScreenDef
   panel: PanelDef
   index: number
-  locked: boolean
   isLocked?: LockedPanel
   types: readonly PanelType[]
   builtins: readonly BuiltinOption[]
@@ -979,15 +1218,11 @@ function PanelView(props: {
   urgent: boolean
   asks: readonly AskOption[]
   limits?: { label?: number; text?: number; title?: number }
-  notes: string[]
-  issues: { errors: MasumelIssue[]; warnings: MasumelIssue[] }
-  describe: (issue: MasumelIssue) => string
+  errorLines: string[]
   newPanelDefaults?: (screenId: string, type: PanelType) => Partial<PanelDef>
-  headingRef: (el: HTMLHeadingElement) => void
-  onBack: () => void
+  onDone: () => void
   onOpenScreen: (screenId: string) => void
-  onMoved: (index: number) => void
-  onRemoved: () => void
+  onMove: () => void
   onEdit: (doc: MasumelDoc) => void
 }) {
   const update = (next: PanelDef) =>
@@ -1024,10 +1259,7 @@ function PanelView(props: {
     if (next) props.onEdit(next)
   }
   const builtin = () => (props.panel.type === 'builtin' ? props.panel : undefined)
-  /**
-   * 選べる機能。今の機能が一覧に無いときは、今の機能を先頭に足す(名前に「一覧に無い機能」と書き添える。
-   * 取り込んだファイルにあった機能など)
-   */
+  /** 選べる機能。今の機能が一覧に無いときは、今の機能を先頭に足す(取り込んだファイルにあった機能など) */
   const builtinChoices = (): BuiltinOption[] => {
     const current = builtin()
     const list = [...props.builtins]
@@ -1036,9 +1268,10 @@ function PanelView(props: {
     return list
   }
   /** 機能を変える。表示名が空か、前の機能の名前のままなら、表示名も新しい機能の名前にする */
-  const changeBuiltin = (option: BuiltinOption) => {
+  const changeBuiltin = (name: string) => {
     const current = builtin()
-    if (!current || current.name === option.name) return
+    const option = props.builtins.find((o) => o.name === name)
+    if (!current || !option || current.name === option.name) return
     const before = props.builtins.find((o) => o.name === current.name)?.label
     const relabel = current.label.trim() === '' || current.label === before
     const next = { ...current, name: option.name, ...(relabel ? { label: option.label } : {}) }
@@ -1046,10 +1279,7 @@ function PanelView(props: {
     update(next)
   }
   const bbs = () => (props.panel.type === 'bbs' ? props.panel : undefined)
-  /**
-   * 読む板を選ぶ欄に並べる板。今の板(パネルの順)の後ろに、アプリが知っていて今は無い板を続ける。
-   * アプリが知らない今の板(取り込んだファイルにあった板など)は、名前に「アプリが知らない板」と書き添える
-   */
+  /** 読む板を選ぶ欄に並べる板。今の板(パネルの順)の後ろに、アプリが知っていて今は無い板を続ける */
   const boardChoices = (): { board: BbsBoard; label: string; on: boolean }[] => {
     const current = bbs()?.boards ?? []
     const known = (id: string) => props.bbsBoards.some((b) => b.id === id)
@@ -1077,37 +1307,7 @@ function PanelView(props: {
     if (boards.length === 0) return
     update({ ...current, boards } satisfies BbsPanel)
   }
-  let rootEl: HTMLDivElement | undefined
-  /**
-   * 前へ・後ろへを押した後、同じボタンへキーボードの位置を戻す。端に着いて同じボタンが押せなくなったら、
-   * 反対のボタン、それも押せなければパネルの見出し、それも無ければ戻るボタンへ(行の ↑↓ と同じ)
-   */
-  const focusMoved = (delta: -1 | 1) =>
-    queueMicrotask(() => {
-      const root = rootEl
-      if (!root) return
-      const same = delta < 0 ? '.mm-move-up' : '.mm-move-down'
-      const other = delta < 0 ? '.mm-move-down' : '.mm-move-up'
-      const button = [same, other]
-        .map((sel) => root.querySelector<HTMLButtonElement>(sel))
-        .find((b) => b !== null && !b.disabled)
-      const target =
-        button ??
-        root.querySelector<HTMLElement>('.mm-heading') ??
-        root.querySelector<HTMLElement>('.mm-back')
-      target?.focus()
-    })
-  const move = (delta: -1 | 1) => {
-    const moved = movePanel(props.doc, props.screen.id, props.index, delta, props.isLocked)
-    props.onMoved(moved.index)
-    props.onEdit(moved.doc)
-    focusMoved(delta)
-  }
   const phrase = () => (props.panel.type === 'phrase' ? props.panel : undefined)
-  const position = () =>
-    props.panel.pos !== undefined
-      ? props.m.cellNumber(props.panel.pos)
-      : props.m.orderNumber(props.index + 1)
   const fieldId = `mm-panel-${createUniqueId()}`
   const removed = () => removedScreenCount(props.doc, props.panel)
   const removable = () => canRemovePanel(props.doc, props.screen.id, props.index, props.isLocked)
@@ -1115,147 +1315,85 @@ function PanelView(props: {
   const textMissing = () => phrase()?.text.trim() === ''
 
   return (
-    <div class="mm-view mm-panel" ref={rootEl}>
-      <button type="button" class="mm-button mm-back" onClick={() => props.onBack()}>
-        {props.m.backToPanels(props.screen.title)}
-      </button>
-      <h3 class="mm-heading" tabindex="-1" ref={props.headingRef}>
-        {props.m.panelHeading}
+    <div class="mm-view mm-panel">
+      <h3 class="mm-heading mm-sr-only" tabindex="-1">
+        {props.screen.title} {labelOf(props.panel, props.m)}
       </h3>
-      <p class="mm-place">
-        {props.screen.title} · {position()}
-      </p>
-
-      <Show when={props.locked}>
-        <p class="mm-note">{props.m.lockedNote}</p>
-      </Show>
-
-      <Show when={!props.locked}>
-        <fieldset class="mm-field mm-types">
-          <legend class="mm-field-name">{props.m.typeField}</legend>
-          <For each={choices()}>
-            {(type) => (
-              <label class="mm-choice">
-                <input
-                  type="radio"
-                  name={`${fieldId}-type`}
-                  value={type}
-                  checked={props.panel.type === type}
-                  disabled={typeLocked() && type !== props.panel.type}
-                  onChange={() => changeType(type)}
-                />
-                <span>{props.m.types[type]}</span>
-              </label>
-            )}
-          </For>
-          <Show when={typeLocked()}>
-            <p class="mm-note">{props.m.typeLockedScreen}</p>
-          </Show>
-        </fieldset>
-
-        <Show when={builtin() && props.builtins.length > 0}>
-          <fieldset class="mm-field mm-builtins">
-            <legend class="mm-field-name">{props.m.builtinField}</legend>
-            <For each={builtinChoices()}>
-              {(option) => (
-                <label class="mm-choice">
-                  <input
-                    type="radio"
-                    name={`${fieldId}-builtin`}
-                    value={option.name}
-                    checked={builtin()?.name === option.name}
-                    onChange={() => changeBuiltin(option)}
-                  />
-                  <span>{option.label}</span>
-                </label>
-              )}
-            </For>
-          </fieldset>
-        </Show>
-
-        <Show when={bbs()}>
-          <fieldset class="mm-field mm-boards" aria-describedby={`${fieldId}-boards-hint`}>
-            <legend class="mm-field-name">{props.m.boardsField}</legend>
-            <span class="mm-hint" id={`${fieldId}-boards-hint`}>
-              {props.m.boardsHint}
-            </span>
-            <For each={boardChoices()}>
-              {(choice) => (
-                <label class="mm-choice">
-                  <input
-                    type="checkbox"
-                    value={choice.board.id}
-                    checked={choice.on}
-                    disabled={choice.on ? (bbs()?.boards.length ?? 0) <= 1 : boardsFull()}
-                    onChange={(e) => toggleBoard(choice.board, e.currentTarget.checked)}
-                  />
-                  <span>{choice.label}</span>
-                </label>
-              )}
-            </For>
-            <Show when={(bbs()?.boards.length ?? 0) <= 1}>
-              <p class="mm-note">{props.m.boardLastNote}</p>
-            </Show>
-            <Show when={boardsFull() && boardChoices().some((choice) => !choice.on)}>
-              <p class="mm-note">{props.m.boardMaxNote(BBS_BOARDS.max)}</p>
-            </Show>
-          </fieldset>
-        </Show>
-
-        {/* 誤りの文は label の外に置き、aria-describedby で入力欄に結ぶ(読み上げ名を長くしないため) */}
-        <Show when={props.panel.type !== 'empty'}>
-          <div class="mm-field">
-            <label class="mm-field-name" for={`${fieldId}-label`}>
-              {props.m.labelField}
+      <fieldset class="mm-field mm-types">
+        <legend class="mm-sr-only">{props.m.typeField}</legend>
+        <For each={choices()}>
+          {(type) => (
+            <label class="mm-choice">
+              <input
+                type="radio"
+                name={`${fieldId}-type`}
+                value={type}
+                checked={props.panel.type === type}
+                disabled={typeLocked() && type !== props.panel.type}
+                onChange={() => changeType(type)}
+              />
+              <span>{props.m.types[type]}</span>
             </label>
-            <span class="mm-hint" id={`${fieldId}-label-hint`}>
-              {props.m.labelHint}
-            </span>
+          )}
+        </For>
+      </fieldset>
+
+      <div class="mm-fields">
+        <Show when={props.panel.type !== 'empty'}>
+          <label class="mm-field">
+            <span class="mm-field-name">{props.m.labelField}</span>
             <input
               type="text"
               id={`${fieldId}-label`}
               class="mm-input mm-label"
               value={props.panel.type === 'empty' ? '' : props.panel.label}
               maxLength={props.limits?.label}
-              aria-describedby={
-                labelMissing()
-                  ? `${fieldId}-label-hint ${fieldId}-label-problem`
-                  : `${fieldId}-label-hint`
-              }
               aria-invalid={labelMissing() ? 'true' : undefined}
               onInput={(e) => setLabel(e.currentTarget.value)}
             />
-            <Show when={labelMissing()}>
-              <span class="mm-field-problem" id={`${fieldId}-label-problem`}>
-                {props.m.labelMissing}
-              </span>
-            </Show>
-          </div>
+          </label>
         </Show>
 
         <Show when={phrase()}>
           {(p) => (
-            <>
-              <div class="mm-field">
-                <label class="mm-field-name" for={`${fieldId}-text`}>
-                  {props.m.textField}
-                </label>
-                <input
-                  type="text"
-                  id={`${fieldId}-text`}
-                  class="mm-input mm-text"
-                  value={p().text}
-                  maxLength={props.limits?.text}
-                  aria-describedby={textMissing() ? `${fieldId}-text-problem` : undefined}
-                  aria-invalid={textMissing() ? 'true' : undefined}
-                  onInput={(e) => update({ ...p(), text: e.currentTarget.value })}
-                />
-                <Show when={textMissing()}>
-                  <span class="mm-field-problem" id={`${fieldId}-text-problem`}>
-                    {props.m.textMissing}
-                  </span>
-                </Show>
-              </div>
+            <label class="mm-field">
+              <span class="mm-field-name">{props.m.textField}</span>
+              <input
+                type="text"
+                id={`${fieldId}-text`}
+                class="mm-input mm-text"
+                value={p().text}
+                maxLength={props.limits?.text}
+                aria-invalid={textMissing() ? 'true' : undefined}
+                onInput={(e) => update({ ...p(), text: e.currentTarget.value })}
+              />
+            </label>
+          )}
+        </Show>
+
+        <Show when={builtin() && props.builtins.length > 0}>
+          <label class="mm-field">
+            <span class="mm-field-name">{props.m.builtinField}</span>
+            <select
+              class="mm-input mm-builtins"
+              onChange={(e) => changeBuiltin(e.currentTarget.value)}
+            >
+              <For each={builtinChoices()}>
+                {(option) => (
+                  <option value={option.name} selected={builtin()?.name === option.name}>
+                    {option.label}
+                  </option>
+                )}
+              </For>
+            </select>
+          </label>
+        </Show>
+      </div>
+
+      <div class="mm-fields">
+        <Show when={phrase()}>
+          {(p) => (
+            <div class="mm-checks">
               <Show when={props.urgent}>
                 <label class="mm-choice mm-urgent-field">
                   <input
@@ -1271,11 +1409,6 @@ function PanelView(props: {
                   />
                   <span>{props.m.urgentField}</span>
                 </label>
-                <Show when={p().urgent}>
-                  <p class="mm-note mm-urgent-note" role="note">
-                    {props.m.urgentNote}
-                  </p>
-                </Show>
               </Show>
               <For each={props.asks}>
                 {(ask) => (
@@ -1294,140 +1427,117 @@ function PanelView(props: {
                   </label>
                 )}
               </For>
-            </>
+            </div>
           )}
         </Show>
 
-        <Show when={props.panel.type !== 'empty' && props.panel.icon !== undefined}>
-          <p class="mm-note" role="note">
-            {props.m.iconNote}
-          </p>
+        <Show when={bbs()}>
+          <fieldset class="mm-field mm-boards">
+            <legend class="mm-field-name">{props.m.boardsField}</legend>
+            <For each={boardChoices()}>
+              {(choice) => (
+                <label class="mm-choice">
+                  <input
+                    type="checkbox"
+                    value={choice.board.id}
+                    checked={choice.on}
+                    disabled={choice.on ? (bbs()?.boards.length ?? 0) <= 1 : boardsFull()}
+                    onChange={(e) => toggleBoard(choice.board, e.currentTarget.checked)}
+                  />
+                  <span>{choice.label}</span>
+                </label>
+              )}
+            </For>
+          </fieldset>
         </Show>
-      </Show>
 
-      <For each={props.notes}>
-        {(note) => (
-          <p class="mm-note" role="note">
-            {note}
-          </p>
-        )}
-      </For>
-      <IssueList
-        title={props.m.errorsTitle}
-        kind="error"
-        issues={props.issues.errors}
-        describe={props.describe}
-      />
-      <IssueList
-        title={props.m.warningsTitle}
-        kind="warn"
-        issues={props.issues.warnings}
-        describe={props.describe}
-      />
-
-      <Show when={props.panel.type === 'screen' && props.panel}>
-        {(p) => (
-          <div class="mm-actions">
+        <Show when={props.panel.type === 'screen' && props.panel}>
+          {(p) => (
             <button
               type="button"
               class="mm-button mm-open-target"
               onClick={() => props.onOpenScreen(p().to)}
             >
-              {props.m.openTarget(findScreen(props.doc, p().to)?.title ?? p().to)}
+              {props.m.open} ›
             </button>
-          </div>
-        )}
-      </Show>
-
-      <Show when={!props.locked}>
-        <div class="mm-actions">
-          <button
-            type="button"
-            class="mm-button mm-move-up"
-            disabled={!canMovePanel(props.doc, props.screen.id, props.index, -1, props.isLocked)}
-            onClick={() => move(-1)}
-          >
-            {props.m.moveUp}
-          </button>
-          <button
-            type="button"
-            class="mm-button mm-move-down"
-            disabled={!canMovePanel(props.doc, props.screen.id, props.index, 1, props.isLocked)}
-            onClick={() => move(1)}
-          >
-            {props.m.moveDown}
-          </button>
-        </div>
-        <Show when={!removable()}>
-          <p class="mm-note mm-remove-locked">{props.m.removeLockedScreen}</p>
+          )}
         </Show>
-        <Show
-          when={removable() && (props.panel.type !== 'empty' || layoutOf(props.app) === 'order')}
-        >
-          <div class="mm-reset">
+
+        <div class="mm-actions">
+          <button type="button" class="mm-button mm-move" onClick={() => props.onMove()}>
+            {props.m.move}
+          </button>
+          <Show when={props.panel.type !== 'empty' || layoutOf(props.app) === 'order'}>
             <TwoStep
-              m={props.m}
               label={props.m.remove}
-              confirmLabel={props.m.removeConfirm}
-              warning={
-                removed() > 0 ? props.m.removeWarningScreens(removed()) : props.m.removeWarning
+              confirmLabel={
+                removed() > 0 &&
+                props.panel.type === 'screen' &&
+                subtreeHasPanels(props.doc, props.panel.to)
+                  ? props.m.removeScreensConfirm(removed())
+                  : props.m.removeConfirm
               }
               class="mm-remove"
+              disabled={!removable()}
               onConfirm={() => {
                 // 消すとこの画面(パネル 1 つ)は無くなるので、先に戻り先へ移ってから消す
                 const next = removePanel(props.doc, props.screen.id, props.index, props.isLocked)
                 if (!next) return
-                props.onRemoved()
+                props.onDone()
                 props.onEdit(next)
               }}
             />
-          </div>
-        </Show>
+          </Show>
+        </div>
+      </div>
+
+      <Show when={labelMissing() || textMissing()}>
+        <Lines lines={props.errorLines} error />
       </Show>
+      <div class="mm-actions mm-done-row">
+        <button type="button" class="mm-button mm-primary mm-done" onClick={() => props.onDone()}>
+          {props.m.done}
+        </button>
+      </div>
     </div>
   )
 }
 
-// ---- 2 回押し(消す・戻す・捨てる) ----
+// ---- 2 回押し(消す・取り消す) ----
 
-/** 1 回目は、何が起きるかを出すだけ。2 回目で実行する。「やめる」で取り消す */
+/** 1 回目はボタンの文字が確かめる言葉に変わるだけ。2 回目で実行する。少し置くか、ほかへ移ると元に戻る */
 function TwoStep(props: {
-  m: EditorMessages
   label: string
   confirmLabel: string
-  warning: string
   class: string
+  disabled?: boolean
   onConfirm: () => void
 }): JSX.Element {
   const [armed, setArmed] = createSignal(false)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const disarm = () => {
+    clearTimeout(timer)
+    setArmed(false)
+  }
+  onCleanup(() => clearTimeout(timer))
   return (
-    <div class={`mm-twostep ${props.class}`}>
-      <Show when={armed()}>
-        <p class="mm-status mm-warn" role="status">
-          {props.warning}
-        </p>
-      </Show>
-      <div class="mm-actions">
-        <Show when={armed()}>
-          <button type="button" class="mm-button mm-cancel" onClick={() => setArmed(false)}>
-            {props.m.cancel}
-          </button>
-        </Show>
-        <button
-          type="button"
-          class="mm-button mm-danger"
-          onClick={() => {
-            if (!armed()) {
-              setArmed(true)
-              return
-            }
-            setArmed(false)
-            props.onConfirm()
-          }}
-        >
-          {armed() ? props.confirmLabel : props.label}
-        </button>
-      </div>
-    </div>
+    <button
+      type="button"
+      class={`mm-button mm-twostep ${props.class}`}
+      classList={{ 'mm-armed': armed() }}
+      disabled={props.disabled}
+      onBlur={disarm}
+      onClick={() => {
+        if (!armed()) {
+          setArmed(true)
+          timer = setTimeout(disarm, 4000)
+          return
+        }
+        disarm()
+        props.onConfirm()
+      }}
+    >
+      {armed() ? props.confirmLabel : props.label}
+    </button>
   )
 }
