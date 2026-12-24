@@ -711,7 +711,8 @@ function GridView(props: {
     } catch {
       read = { ok: false, errors: [props.m.fileReadFailed] }
     }
-    if (mine !== generation || !alive) return
+    // 読んでいる間にほかの画面へ移っていたら(マス目のままの移りも含む)、結果は出さない
+    if (mine !== generation || !alive || props.screen.id !== screenId) return
     if (read.ok) {
       props.onGo({ name: 'load', screenId, file: read })
       return

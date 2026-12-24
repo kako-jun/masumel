@@ -2,8 +2,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
-import { checkMasumel, type MasumelApp, type MasumelDoc, type MasumelIssue } from '../src/index.js'
-import { PanelEditor, editorMessages, type PanelEditorProps } from '../src/editor/index.js'
+import {
+  checkMasumel,
+  serializeMasumel,
+  type MasumelApp,
+  type MasumelDoc,
+  type MasumelIssue,
+} from '../src/index.js'
+import {
+  PanelEditor,
+  editorMessages,
+  type PanelEditorProps,
+  type PanelFile,
+  type PanelFileRead,
+} from '../src/editor/index.js'
 
 afterEach(cleanup)
 
@@ -620,5 +632,495 @@ describe('PanelEditor: 掲示板(bbs)の板を選ぶ', () => {
       label: '掲示板',
       boards: [...manyBoards(7).slice(1)],
     })
+  })
+})
+
+// ---- ここから: パネルのファイル・2 回押し・下書き・確認の画面 ----
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+/** 保存に失敗する save を渡す(呼ばれた値は calls に残す) */
+const failingSave = () => {
+  const calls: (MasumelDoc | null)[] = []
+  return {
+    calls,
+    save: (next: MasumelDoc | null) => {
+      calls.push(next)
+      return false
+    },
+  }
+}
+
+describe('PanelEditor: 保存に失敗したとき', () => {
+  it('確定: 下書きが残り、失敗を知らせる', () => {
+    const { calls, save } = failingSave()
+    const view = mount('libra', libraDoc(), { save })
+    view.openScreen('返事')
+    view.openPanel('待って')
+    fireEvent.input(view.q('.mm-label'), { target: { value: 'まって' } })
+    view.click('.mm-done')
+    view.click('.mm-save')
+    expect(calls).toHaveLength(1)
+    expect(view.q('[role="alert"]').textContent).toBe('保存できませんでした')
+    expect(view.cells()).toContain('まって')
+    expect(view.editor.querySelector('.mm-save')).not.toBeNull()
+  })
+
+  it('すべての画面を戻す: 下書きが残り、失敗を知らせる', () => {
+    const { calls, save } = failingSave()
+    const view = mount('libra', libraDoc(), { save })
+    view.openScreen('返事')
+    view.openPanel('待って')
+    fireEvent.input(view.q('.mm-label'), { target: { value: 'まって' } })
+    view.click('.mm-done')
+    view.click('.mm-reset')
+    view.click('.mm-reset-all')
+    view.click('.mm-yes')
+    expect(calls).toEqual([null])
+    expect(view.q('[role="alert"]').textContent).toBe('保存できませんでした')
+    expect(view.cells()).toContain('まって')
+    expect(view.editor.querySelector('.mm-save')).not.toBeNull()
+  })
+
+  it('この画面を戻すは下書きに入るだけで、確定まで保存しない', () => {
+    const current = libraDoc()
+    current.screens[1].panels.pop()
+    const saved: (MasumelDoc | null)[] = []
+    const view = mount('libra', libraDoc(), {
+      doc: current,
+      save: (next) => {
+        saved.push(next)
+        return true
+      },
+    })
+    view.openScreen('返事')
+    view.click('.mm-reset')
+    view.click('.mm-reset-screen')
+    view.click('.mm-yes')
+    expect(view.cells()).toContain('待って')
+    expect(saved).toEqual([])
+    view.click('.mm-save')
+    expect(saved).toHaveLength(1)
+  })
+})
+
+/** 読み込みの確認を開くための、アプリ側の代わり */
+function panelFile(read: PanelFile['read'], apply: PanelFile['apply'] = () => true) {
+  return { name: () => 'panels.yaml', read: vi.fn(read), apply: vi.fn(apply) }
+}
+
+const fileInput = (editor: HTMLElement) =>
+  editor.querySelector('.mm-file-input') as HTMLInputElement
+
+/** ファイルを 1 つ選ぶ(jsdom は files を書き換えられないので差し替える) */
+const pick = (editor: HTMLElement, name = 'a.yaml') => {
+  const input = fileInput(editor)
+  Object.defineProperty(input, 'files', { value: [new File(['x'], name)], configurable: true })
+  fireEvent.change(input)
+}
+
+const renamed = (base: MasumelDoc, title: string): MasumelDoc => {
+  const next = structuredClone(base)
+  next.screens[0].title = title
+  return next
+}
+
+const ok = (doc: MasumelDoc, extra: { language?: string } = {}): PanelFileRead => ({
+  ok: true,
+  doc,
+  current: libraDoc(),
+  ...extra,
+})
+
+describe('PanelEditor: ファイルの読み込み', () => {
+  it('「読み込む」を押すまで apply せず、押すと置き換えて知らせる', async () => {
+    const next = renamed(libraDoc(), '新しいホーム')
+    const file = panelFile(async () => ok(next))
+    const view = mount('libra', libraDoc(), { file })
+    pick(view.editor)
+    await tick()
+    expect(view.editor.querySelector('.mm-preview')).not.toBeNull()
+    expect(file.apply).not.toHaveBeenCalled()
+    view.click('.mm-yes')
+    expect(file.apply).toHaveBeenCalledExactlyOnceWith(next)
+    expect(view.q('[role="status"]').textContent).toBe('読み込みました')
+  })
+
+  it('「やめる」では何も変わらない', async () => {
+    const file = panelFile(async () => ok(renamed(libraDoc(), '新しいホーム')))
+    const view = mount('libra', libraDoc(), { file })
+    const before = view.cells()
+    pick(view.editor)
+    await tick()
+    view.click('.mm-cancel')
+    expect(file.apply).not.toHaveBeenCalled()
+    expect(view.cells()).toEqual(before)
+    expect(view.editor.querySelector('[role="status"], [role="alert"]')).toBeNull()
+    expect(view.saved).toEqual([])
+  })
+
+  it('apply が false なら失敗を知らせ、成功の知らせは出さない', async () => {
+    const file = panelFile(
+      async () => ok(renamed(libraDoc(), '新しいホーム')),
+      () => false,
+    )
+    const view = mount('libra', libraDoc(), { file })
+    pick(view.editor)
+    await tick()
+    view.click('.mm-yes')
+    expect(view.q('[role="alert"]').textContent).toBe('保存できませんでした')
+    expect(view.editor.querySelector('[role="status"]')).toBeNull()
+  })
+
+  it('下書きがあるときの確認には「消えます」が出て、読み込むと下書きが消える', async () => {
+    let resolve!: (read: PanelFileRead) => void
+    const file = panelFile(() => new Promise((r) => (resolve = r)))
+    const [draft, setDraft] = createSignal<MasumelDoc | null>(null)
+    const view = mount('libra', libraDoc(), { file, draft: { get: draft, set: setDraft } })
+    pick(view.editor)
+    fireEvent.input(view.q('.mm-screen-title'), { target: { value: '書きかけ' } })
+    resolve(ok(renamed(libraDoc(), '新しいホーム')))
+    await tick()
+    expect(view.q('[role="alert"]').textContent).toBe('確定していない変更は消えます')
+    view.click('.mm-yes')
+    expect(draft()).toBeNull()
+  })
+
+  it('別の言語のファイルを読み込んでも、表示中の言語の下書きは残る', async () => {
+    let resolve!: (read: PanelFileRead) => void
+    const file = panelFile(() => new Promise((r) => (resolve = r)))
+    const [draft, setDraft] = createSignal<MasumelDoc | null>(null)
+    const view = mount('libra', libraDoc(), { file, draft: { get: draft, set: setDraft } })
+    pick(view.editor)
+    fireEvent.input(view.q('.mm-screen-title'), { target: { value: '書きかけ' } })
+    resolve(ok(renamed(libraDoc(), 'Home'), { language: 'English' }))
+    await tick()
+    expect(view.editor.querySelector('.mm-preview [role="alert"]')).toBeNull()
+    view.click('.mm-yes')
+    expect(draft()?.screens[0].title).toBe('書きかけ')
+    expect(view.q('[role="status"]').textContent).toBe('読み込みました（English）')
+  })
+
+  it('read が例外を投げたら、読めなかったことを知らせる', async () => {
+    const file = panelFile(async () => {
+      throw new Error('x')
+    })
+    const view = mount('libra', libraDoc(), { file })
+    pick(view.editor)
+    await tick()
+    expect(view.q('[role="alert"]').textContent).toBe('ファイルを読めませんでした')
+  })
+
+  it.each([
+    [2, ['理由1', '理由2']],
+    [3, ['理由1', '理由2', '理由3']],
+    [4, ['理由1', '理由2', '理由3', 'ほか 1 件']],
+  ])('ok:false の理由が %i 件なら、3 件まで文で残りは数で出す', async (n, shown) => {
+    const file = panelFile(async () => ({
+      ok: false,
+      errors: Array.from({ length: n }, (_, i) => `理由${i + 1}`),
+    }))
+    const view = mount('libra', libraDoc(), { file })
+    pick(view.editor)
+    await tick()
+    expect(
+      Array.from(view.editor.querySelectorAll('[role="alert"] p')).map((p) => p.textContent),
+    ).toEqual(shown)
+  })
+
+  it('続けて 2 つ選ぶと、先の読み込みが後に終わっても、後に選んだほうを出す', async () => {
+    const resolvers: ((read: PanelFileRead) => void)[] = []
+    const file = panelFile(() => new Promise((r) => resolvers.push(r)))
+    const view = mount('libra', libraDoc(), { file })
+    pick(view.editor, 'first.yaml')
+    pick(view.editor, 'second.yaml')
+    resolvers[1](ok(renamed(libraDoc(), '2 つめ')))
+    await tick()
+    resolvers[0](ok(renamed(libraDoc(), '1 つめ')))
+    await tick()
+    expect(view.q('.mm-preview .mm-heading').textContent).toContain('2 つめ')
+  })
+
+  it.each([
+    ['パネルの編集', '.mm-panel-button', '.mm-panel'],
+    ['下の画面', '.mm-open-screen', '.mm-screen'],
+    ['標準に戻す', '.mm-reset', '.mm-reset-view'],
+  ])('読み込み中に%sを開いたら、確認の画面で奪わない', async (_name, button, shown) => {
+    let resolve!: (read: PanelFileRead) => void
+    const file = panelFile(() => new Promise((r) => (resolve = r)))
+    const view = mount('libra', libraDoc(), { file })
+    if (button === '.mm-panel-button') view.openScreen('返事')
+    pick(view.editor)
+    view.click(button)
+    resolve(ok(renamed(libraDoc(), '新しいホーム')))
+    await tick()
+    expect(view.editor.querySelector('.mm-preview')).toBeNull()
+    expect(view.editor.querySelector(shown)).not.toBeNull()
+  })
+
+  it('同じファイルをもう一度選べるよう、選んだ後は選択を空に戻す', async () => {
+    const file = panelFile(async () => ({ ok: false, errors: ['理由'] }))
+    const view = mount('libra', libraDoc(), { file })
+    const written: string[] = []
+    Object.defineProperty(fileInput(view.editor), 'value', {
+      configurable: true,
+      get: () => 'C:\\fakepath\\a.yaml',
+      set: (v: string) => written.push(v),
+    })
+    pick(view.editor)
+    await tick()
+    expect(written).toEqual([''])
+  })
+
+  it('確認の画面の最初の位置は「やめる」', async () => {
+    const file = panelFile(async () => ok(renamed(libraDoc(), '新しいホーム')))
+    const view = mount('libra', libraDoc(), { file })
+    pick(view.editor)
+    await tick()
+    await tick()
+    expect(document.activeElement).toBe(view.q('.mm-cancel'))
+  })
+
+  /** 色の付いたマスの番号(0 始まり) */
+  const changedCells = (editor: HTMLElement) =>
+    Array.from(editor.querySelectorAll('.mm-preview .mm-grid > .mm-cell')).flatMap((cell, i) =>
+      cell.classList.contains('mm-changed') ? [i] : [],
+    )
+
+  const previewEsuna = async (next: MasumelDoc) => {
+    const file = panelFile(async () => ({ ok: true, doc: next, current: esunaDoc() }))
+    const view = mount('esuna', esunaDoc(), { file })
+    pick(view.editor)
+    await tick()
+    return view
+  }
+
+  it('変わったマスと、パネルが無くなって空いたマスだけに色を付ける', async () => {
+    const next = esunaDoc()
+    next.screens[0].panels = [
+      { pos: 3, type: 'phrase', id: 'hi', label: 'こんにちは', text: 'こんにちは。' },
+      { pos: 4, type: 'screen', to: 'settings', label: '設定' },
+    ]
+    const view = await previewEsuna(next)
+    // 1 番は無くなった、3・4 番は入った。2 番はもともと空き
+    expect(changedCells(view.editor)).toEqual([0, 2, 3])
+  })
+
+  it('画面の題名だけが違うときは、題名だけに色を付ける', async () => {
+    const view = await previewEsuna(renamed(esunaDoc(), '新しい題名'))
+    expect(view.q('.mm-preview .mm-heading').classList.contains('mm-changed')).toBe(true)
+    expect(changedCells(view.editor)).toEqual([])
+  })
+
+  it('変わる画面が複数あれば左右で送り、端では押せない', async () => {
+    const next = renamed(esunaDoc(), '1 枚目')
+    next.screens[1].title = '2 枚目'
+    const view = await previewEsuna(next)
+    const prev = () => view.q<HTMLButtonElement>('.mm-prev-page')
+    const forward = () => view.q<HTMLButtonElement>('.mm-next-page')
+    expect(view.q('.mm-count').textContent).toBe('1 / 2')
+    expect([prev().disabled, forward().disabled]).toEqual([true, false])
+    fireEvent.click(forward())
+    expect(view.q('.mm-preview .mm-heading').textContent).toContain('2 枚目')
+    expect([prev().disabled, forward().disabled]).toEqual([false, true])
+    fireEvent.click(prev())
+    expect(view.q('.mm-count').textContent).toBe('1 / 2')
+  })
+
+  it('変わる画面が 1 つなら、矢印も番号も出さない', async () => {
+    const view = await previewEsuna(renamed(esunaDoc(), '新しい題名'))
+    expect(view.editor.querySelector('.mm-prev-page, .mm-next-page, .mm-count')).toBeNull()
+  })
+
+  it('今と同じファイルなら、開いていた画面を色なしで出す', async () => {
+    const view = await previewEsuna(esunaDoc())
+    expect(view.q('.mm-preview .mm-heading').textContent).toBe('メインメニュー')
+    expect(view.editor.querySelectorAll('.mm-preview .mm-changed')).toHaveLength(0)
+  })
+})
+
+describe('PanelEditor: ファイルに保存', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('保存してある定義を serializeMasumel した中身で、file.name() の名前で保存する', async () => {
+    const blobs: Blob[] = []
+    const names: string[] = []
+    Object.assign(URL, {
+      createObjectURL: (blob: Blob) => (blobs.push(blob), 'blob:x'),
+      revokeObjectURL: () => {},
+    })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download)
+    })
+    // 別の言語の下書きは表示中の定義ではないので、保存するのは保存してある定義
+    const other = renamed(libraDoc(), 'Home')
+    other.locale = 'en'
+    const view = mount('libra', libraDoc(), {
+      file: panelFile(async () => ({ ok: false, errors: [] })),
+      draft: { get: () => other, set: () => {} },
+    })
+    view.click('.mm-file-save')
+    const text = await new Promise((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.readAsText(blobs[0])
+    })
+    expect(text).toBe(serializeMasumel(libraDoc()))
+    expect(names).toEqual(['panels.yaml'])
+    expect(view.q('[role="status"]').textContent).toBe('保存: panels.yaml')
+  })
+
+  it('確定していない変更がある間は、保存と読み込みを出さない', () => {
+    const view = mount('libra', libraDoc(), {
+      file: panelFile(async () => ({ ok: false, errors: [] })),
+    })
+    expect(view.editor.querySelector('.mm-file-save')).not.toBeNull()
+    fireEvent.input(view.q('.mm-screen-title'), { target: { value: '書きかけ' } })
+    expect(view.editor.querySelector('.mm-file-save, .mm-file-load, .mm-file-input')).toBeNull()
+  })
+})
+
+describe('PanelEditor: 2 回押し', () => {
+  afterEach(() => vi.useRealTimers())
+
+  const armedRemove = () => {
+    const view = mount('libra', libraDoc())
+    view.openScreen('返事')
+    view.openPanel('待って')
+    vi.useFakeTimers()
+    view.click('.mm-remove')
+    return view
+  }
+  const removeText = (view: ReturnType<typeof mount>) => view.q('.mm-remove').textContent
+
+  it('1 回目から 400ms 未満の押下は数えず、400ms 経てば実行する', () => {
+    const view = armedRemove()
+    vi.advanceTimersByTime(399)
+    view.click('.mm-remove')
+    expect(removeText(view)).toBe('本当に消す')
+    vi.advanceTimersByTime(1)
+    view.click('.mm-remove')
+    expect(view.cells()).not.toContain('待って')
+  })
+
+  it('キーリピートの押下は打ち消し、最初の押下は通す', () => {
+    const view = armedRemove()
+    expect(fireEvent.keyDown(view.q('.mm-remove'), { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(view.q('.mm-remove'), { key: 'Enter' })).toBe(true)
+  })
+
+  it('時間が切れると元に戻り、次の押下はまた 1 回目になる', () => {
+    const view = armedRemove()
+    vi.advanceTimersByTime(4000)
+    expect(removeText(view)).toBe('消す')
+    view.click('.mm-remove')
+    expect(removeText(view)).toBe('本当に消す')
+  })
+
+  it('フォーカスが外れると元に戻る', () => {
+    const view = armedRemove()
+    fireEvent.blur(view.q('.mm-remove'))
+    expect(removeText(view)).toBe('消す')
+  })
+
+  it('下の画面に中身があるパネルは、確かめる言葉に消える画面の数を出す', () => {
+    const view = mount('libra', libraDoc())
+    view.openPanel('返事')
+    view.click('.mm-remove')
+    expect(removeText(view)).toBe('中の 1 画面も消す')
+  })
+})
+
+describe('PanelEditor: 警告', () => {
+  const warned = () =>
+    mount('libra', libraDoc(), {
+      check: (d) => ({
+        doc: d,
+        errors: [],
+        warnings: [
+          { code: 'notText', screen: { index: 1, id: 'home' } } as MasumelIssue,
+          { code: 'notText', screen: { index: 2, id: 'reply' } } as MasumelIssue,
+        ],
+      }),
+    })
+
+  it('下書きがある間だけ、1 行にまとめて出し、確定は止めない', () => {
+    const view = warned()
+    expect(view.editor.querySelector('[role="status"]')).toBeNull()
+    fireEvent.input(view.q('.mm-screen-title'), { target: { value: '書きかけ' } })
+    const lines = view.editor.querySelectorAll('[role="status"] p')
+    expect(Array.from(lines, (p) => p.textContent)).toEqual(['home::notText。 ほか 1 件'])
+    expect(view.q<HTMLButtonElement>('.mm-save').disabled).toBe(false)
+    view.click('.mm-save')
+    expect(view.editor.querySelector('[role="status"]')).toBeNull()
+  })
+})
+
+describe('PanelEditor: 標準に増えたパネルを足す・出さない', () => {
+  const standard = (...names: string[]): MasumelDoc => {
+    const next = esunaDoc()
+    next.base = 'esuna-standard/2'
+    next.screens[1].panels.push(
+      ...names.map((name, i) => ({ pos: 3 + i, type: 'builtin' as const, name, label: name })),
+    )
+    return next
+  }
+  const open = (to: MasumelDoc, doc = esunaDoc()) => {
+    const view = mount('esuna', esunaDoc(), {
+      doc,
+      standard: to,
+      check: (d) => ({ doc: d, errors: [], warnings: [] }),
+    })
+    view.click('.mm-additions')
+    return view
+  }
+
+  it('今後出さない: パネルは足さず、base だけを新しくする', () => {
+    const view = open(standard('timer'))
+    expect(view.q('.mm-additions-done').textContent).toBe('今後出さない')
+    view.click('.mm-additions-done')
+    expect(view.editor.querySelector('.mm-additions')).toBeNull()
+    view.click('.mm-save')
+    expect(view.saved[0]?.base).toBe('esuna-standard/2')
+    expect(view.saved[0]?.screens).toEqual(esunaDoc().screens)
+  })
+
+  it('画面がいっぱいで置けないときは、理由を出して足せない', () => {
+    const full = esunaDoc()
+    full.screens[1].panels = [2, 3, 4, 5, 6, 7].map((pos) => ({
+      pos,
+      type: 'phrase',
+      id: `p${pos}`,
+      label: `p${pos}`,
+      text: 'x',
+    }))
+    const view = open(standard('timer'), full)
+    expect(view.q('[role="alert"]').textContent).toBe('いっぱいです')
+    expect(view.q<HTMLButtonElement>('.mm-add-addition').disabled).toBe(true)
+  })
+
+  it('2 件以上なら番号と「すべて今後出さない」を出し、最後の 1 件を足したときに base を新しくする', () => {
+    // 画面の題名を変えてある定義(足し切っても標準ツリーそのものにはならない)
+    const view = open(standard('timer', 'read-time'), renamed(esunaDoc(), '自分の題名'))
+    expect(view.q('.mm-count').textContent).toBe('1 / 2')
+    expect(view.q('.mm-additions-done').textContent).toBe('すべて今後出さない')
+    view.click('.mm-add-addition')
+    expect(view.q('.mm-additions-done').textContent).toBe('今後出さない')
+    view.click('.mm-add-addition')
+    expect(view.editor.querySelector('.mm-additions-view')).toBeNull()
+    view.click('.mm-save')
+    expect(view.saved[0]?.base).toBe('esuna-standard/2')
+    expect(view.saved[0]?.screens[1].panels).toHaveLength(3)
+  })
+
+  it('1 件だけ足して閉じると、base は古いままで残りをまた出す', () => {
+    const view = open(standard('timer', 'read-time'))
+    view.click('.mm-add-addition')
+    view.click('.mm-cancel')
+    expect(view.q('.mm-additions').textContent).toBe('増えたパネル 1')
+    view.click('.mm-save')
+    expect(view.saved[0]?.base).toBe('esuna-standard/1')
   })
 })
