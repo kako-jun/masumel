@@ -2,9 +2,16 @@
 
 [日本語](./README.ja.md)
 
+[![validate](https://github.com/kako-jun/masumel/actions/workflows/validate.yml/badge.svg)](https://github.com/kako-jun/masumel/actions/workflows/validate.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 <p>
   <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-1566f043&format=image&theme=github" alt="Visitors" align="middle"></a>
   <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-1566f043&format=image" alt="Welcome" align="middle"></a>
+</p>
+
+<p>
+  <a href="https://idle-agent-hub.llll-ll.com/"><img src="https://idle-agent-hub.llll-ll.com/badge/navy.webp" width="160" alt="Spare tokens? (idle-agent-hub)"></a>
 </p>
 
 `masumel/1` is a YAML format for the tree of screens and panels of web apps that are operated by pressing panels laid out in a grid. One file holds the whole tree of screens of one app in one language.
@@ -17,68 +24,6 @@ The name masumel (マスメル) comes from the Japanese マス目 (masume, the s
 - [libra](https://github.com/kako-jun/libra): a communication app for bedridden people, operated with a single switch by automatic scanning (8 cells per screen).
 
 Both apps draw their menu screens (the tree of screens) from a panel definition in this format and have the shared editor in their caregiver menu. A panel definition file can be saved and loaded in the editor of the caregiver menu, and given to family members or other users (spec 11.2).
-
-## Public page
-
-The specification, the JSON Schema and the example files can be read at URLs on a public page on GitHub Pages. A program such as an AI agent can read the JSON Schema and the specification and write a correct panel definition for a user.
-
-| What | URL |
-|---|---|
-| Entrance of the public page | <https://kako-jun.github.io/masumel/> |
-| Specification (Japanese, authoritative) | <https://kako-jun.github.io/masumel/docs/spec.ja.html> |
-| Specification (English translation) | <https://kako-jun.github.io/masumel/docs/spec.html> |
-| JSON Schema (also its `$id`) | <https://kako-jun.github.io/masumel/schema/masumel-1.schema.json> |
-| Examples | <https://kako-jun.github.io/masumel/examples/libra-minimal.yaml>, <https://kako-jun.github.io/masumel/examples/esuna-minimal.yaml> |
-
-GitHub Pages builds the public page with its standard Jekyll from the root of this repository's main branch. Only `index.md` (the entrance), `docs/`, `schema/`, `examples/` and `LICENSE` are published; `_config.yml` leaves out everything else. The page language is `ja`; only the English translation of the specification (`docs/spec.md`) is `en` (the `defaults` in `_config.yml` and `_layouts/default.html`, a copy of the theme's default layout).
-
-The public page appears only after the repository owner enables GitHub Pages (Settings → Pages → "Deploy from a branch", branch `main`, folder `/ (root)`).
-
-## Contents
-
-| Path | What it is |
-|---|---|
-| [docs/spec.ja.md](./docs/spec.ja.md) | Specification (Japanese, authoritative) |
-| [docs/spec.md](./docs/spec.md) | Specification (English translation) |
-| [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema (draft 2020-12) |
-| [examples/](./examples/) | Small valid example files for libra and esuna |
-| [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject, and files that only the app's checks reject (see the tables below) |
-| [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected by the JSON Schema for the one rule it is meant to show (or, for a rule the JSON Schema does not check, that the JSON Schema accepts it) |
-| [src/](./src/) | The checks (section 10 of the specification), the YAML writer, the editing functions, the functions for the confirmation before importing (`src/summary.ts`, `src/base.ts`, spec 11.2) and the parts that read and write the message board (`src/bbs.ts`, spec 6.4, 6.5) and the characters of the letter board (`src/letters.ts`, spec 6.6) (TypeScript), and the editor parts (`src/editor/`, Solid) |
-| [dist/](./dist/) | JavaScript and type declarations built from `src/` (`npm run build`). Apps do not build when they install this as a git dependency, so it is committed |
-| [test/](./test/) | Tests of `src/` (vitest) |
-| [index.md](./index.md), [_config.yml](./_config.yml), [_layouts/default.html](./_layouts/default.html) | The entrance of the public page and the settings and layout that build it (see "Public page" above) |
-
-Each file in `examples/invalid/` listed in the table below breaks exactly one rule of the JSON Schema. The rules below restate rows of the table in section 10.4 of the specification for each app.
-
-| File | Rule it breaks | What was changed |
-|---|---|---|
-| `libra-screen-id-builtin-name.yaml` | A screen id is not one of libra's `builtin` names (spec 8.3) | The screen `reply` under home has the id `emergencyRelease` (the second screen) |
-| `libra-screen-to-builtin-name.yaml` | The `to` of a `screen` panel is not one of libra's `builtin` names (spec 8.3) | The first panel of home has `to: emergencyRelease` |
-| `esuna-screen-id-builtin-name.yaml` | A screen id is not one of esuna's `builtin` names (spec 9.4) | The root screen (`kind: MAIN`) has the id `timer` |
-| `esuna-screen-to-builtin-name.yaml` | The `to` of a `screen` panel is not one of esuna's `builtin` names (spec 9.4) | The first panel of the root screen has `to: timer` |
-| `esuna-pattern.yaml` | esuna does not use `pattern` (spec 9.3) | The empty cell at pos 2 of the root screen is `{ pos: 2, type: pattern, label: 文を作る }` |
-| `libra-bbs-no-boards.yaml` | A `bbs` panel has 1 to 6 boards (spec 6.4) | The `bbs` panel on the screen `homeOther` has `boards: []` (otherwise the same as `examples/libra-minimal.yaml`) |
-
-When an app reads the `to` examples, it also reports the error "the screen named by `to` is in the same file". A `to` with a `builtin` name either names a screen that is not in the file, or names a screen whose id breaks the rule on ids. The JSON Schema does not check that rule, so in the JSON Schema only one rule is broken. The comment at the top of each file has the details.
-
-Some files in `examples/invalid/` break a rule that the JSON Schema does not check. The JSON Schema must accept them, and the app's checks (`src/check.ts`) must reject each of them for its one rule.
-
-| File | Rule it breaks | What was changed |
-|---|---|---|
-| `esuna-caregiver-missing.yaml` | At least one entry to the caregiver menu (`builtin` `caregiver-menu`) on a screen reachable from the root screen (spec 9.6) | The panel `caregiver-menu` at pos 5 of the screen `caregiver-confirm` is `{ pos: 5, type: empty }` (otherwise the same as `examples/esuna-minimal.yaml`) |
-| `esuna-bbs-duplicate-board.yaml` | Board `id`s are unique within a `bbs` panel (spec 6.4) | The `bbs` panel at pos 6 of the screen `news-hub` has a second board with the same `id` as the first (otherwise the same as `examples/esuna-minimal.yaml`) |
-
-CI checks the following on every push to main and every pull request:
-
-- The JSON Schema itself is valid against the JSON Schema metaschema.
-- Every file in `examples/` passes the JSON Schema.
-- `examples/invalid/` has files, each of them is rejected by the JSON Schema, and the only error is the one rule in the first table above; the files in the second table are accepted by the JSON Schema (`scripts/check-invalid-examples.py`).
-- The formatting (Prettier), types (`tsc`) and tests (`npm test`, which also checks that the valid examples pass the checks and the broken ones fail for the rule in the tables above) of `src/` and `test/`.
-- `dist/` is the same as a fresh build of `src/` (after changing `src/`, run `npm run build` and commit `dist/` too).
-- The public page builds with the same Jekyll as GitHub Pages, has the specification, the JSON Schema and the examples, and has no code or tests. The Japanese specification page has language `ja` and the English one has language `en`.
-
-The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
 
 ## How to use
 
@@ -208,6 +153,83 @@ The characters of the letter board (`KANA_LETTER_ROWS`, `LATIN_LETTER_ROWS`, `le
 
 In vitest tests that use the parts, vite-plugin-solid transforms the JSX as long as masumel is in the app's `package.json` `dependencies`.
 
+## Public page
+
+The specification, the JSON Schema and the example files can be read at URLs on a public page on GitHub Pages. A program such as an AI agent can read the JSON Schema and the specification and write a correct panel definition for a user.
+
+| What | URL |
+|---|---|
+| Entrance of the public page | <https://kako-jun.github.io/masumel/> |
+| Specification (Japanese, authoritative) | <https://kako-jun.github.io/masumel/docs/spec.ja.html> |
+| Specification (English translation) | <https://kako-jun.github.io/masumel/docs/spec.html> |
+| JSON Schema (also its `$id`) | <https://kako-jun.github.io/masumel/schema/masumel-1.schema.json> |
+| Examples | <https://kako-jun.github.io/masumel/examples/libra-minimal.yaml>, <https://kako-jun.github.io/masumel/examples/esuna-minimal.yaml> |
+
+GitHub Pages builds the public page with its standard Jekyll from the root of this repository's main branch. Only `index.md` (the entrance), `docs/`, `schema/`, `examples/` and `LICENSE` are published; `_config.yml` leaves out everything else. The page language is `ja`; only the English translation of the specification (`docs/spec.md`) is `en` (the `defaults` in `_config.yml` and `_layouts/default.html`, a copy of the theme's default layout).
+
+The public page appears only after the repository owner enables GitHub Pages (Settings → Pages → "Deploy from a branch", branch `main`, folder `/ (root)`).
+
+## Contents
+
+| Path | What it is |
+|---|---|
+| [docs/spec.ja.md](./docs/spec.ja.md) | Specification (Japanese, authoritative) |
+| [docs/spec.md](./docs/spec.md) | Specification (English translation) |
+| [schema/masumel-1.schema.json](./schema/masumel-1.schema.json) | JSON Schema (draft 2020-12) |
+| [examples/](./examples/) | Small valid example files for libra and esuna |
+| [examples/invalid/](./examples/invalid/) | Files broken on purpose that the JSON Schema must reject, and files that only the app's checks reject (see the tables below) |
+| [scripts/check-invalid-examples.py](./scripts/check-invalid-examples.py) | Script that checks that each file in `examples/invalid/` is rejected by the JSON Schema for the one rule it is meant to show (or, for a rule the JSON Schema does not check, that the JSON Schema accepts it) |
+| [src/](./src/) | The checks (section 10 of the specification), the YAML writer, the editing functions, the functions for the confirmation before importing (`src/summary.ts`, `src/base.ts`, spec 11.2) and the parts that read and write the message board (`src/bbs.ts`, spec 6.4, 6.5) and the characters of the letter board (`src/letters.ts`, spec 6.6) (TypeScript), and the editor parts (`src/editor/`, Solid) |
+| [dist/](./dist/) | JavaScript and type declarations built from `src/` (`npm run build`). Apps do not build when they install this as a git dependency, so it is committed |
+| [test/](./test/) | Tests of `src/` (vitest) |
+| [index.md](./index.md), [_config.yml](./_config.yml), [_layouts/default.html](./_layouts/default.html) | The entrance of the public page and the settings and layout that build it (see "Public page" above) |
+
+Each file in `examples/invalid/` listed in the table below breaks exactly one rule of the JSON Schema. The rules below restate rows of the table in section 10.4 of the specification for each app.
+
+| File | Rule it breaks | What was changed |
+|---|---|---|
+| `libra-screen-id-builtin-name.yaml` | A screen id is not one of libra's `builtin` names (spec 8.3) | The screen `reply` under home has the id `emergencyRelease` (the second screen) |
+| `libra-screen-to-builtin-name.yaml` | The `to` of a `screen` panel is not one of libra's `builtin` names (spec 8.3) | The first panel of home has `to: emergencyRelease` |
+| `esuna-screen-id-builtin-name.yaml` | A screen id is not one of esuna's `builtin` names (spec 9.4) | The root screen (`kind: MAIN`) has the id `timer` |
+| `esuna-screen-to-builtin-name.yaml` | The `to` of a `screen` panel is not one of esuna's `builtin` names (spec 9.4) | The first panel of the root screen has `to: timer` |
+| `esuna-pattern.yaml` | esuna does not use `pattern` (spec 9.3) | The empty cell at pos 2 of the root screen is `{ pos: 2, type: pattern, label: 文を作る }` |
+| `libra-bbs-no-boards.yaml` | A `bbs` panel has 1 to 6 boards (spec 6.4) | The `bbs` panel on the screen `homeOther` has `boards: []` (otherwise the same as `examples/libra-minimal.yaml`) |
+
+When an app reads the `to` examples, it also reports the error "the screen named by `to` is in the same file". A `to` with a `builtin` name either names a screen that is not in the file, or names a screen whose id breaks the rule on ids. The JSON Schema does not check that rule, so in the JSON Schema only one rule is broken. The comment at the top of each file has the details.
+
+Some files in `examples/invalid/` break a rule that the JSON Schema does not check. The JSON Schema must accept them, and the app's checks (`src/check.ts`) must reject each of them for its one rule.
+
+| File | Rule it breaks | What was changed |
+|---|---|---|
+| `esuna-caregiver-missing.yaml` | At least one entry to the caregiver menu (`builtin` `caregiver-menu`) on a screen reachable from the root screen (spec 9.6) | The panel `caregiver-menu` at pos 5 of the screen `caregiver-confirm` is `{ pos: 5, type: empty }` (otherwise the same as `examples/esuna-minimal.yaml`) |
+| `esuna-bbs-duplicate-board.yaml` | Board `id`s are unique within a `bbs` panel (spec 6.4) | The `bbs` panel at pos 6 of the screen `news-hub` has a second board with the same `id` as the first (otherwise the same as `examples/esuna-minimal.yaml`) |
+
+CI checks the following on every push to main and every pull request:
+
+- The JSON Schema itself is valid against the JSON Schema metaschema.
+- Every file in `examples/` passes the JSON Schema.
+- `examples/invalid/` has files, each of them is rejected by the JSON Schema, and the only error is the one rule in the first table above; the files in the second table are accepted by the JSON Schema (`scripts/check-invalid-examples.py`).
+- The formatting (Prettier), types (`tsc`) and tests (`npm test`, which also checks that the valid examples pass the checks and the broken ones fail for the rule in the tables above) of `src/` and `test/`.
+- `dist/` is the same as a fresh build of `src/` (after changing `src/`, run `npm run build` and commit `dist/` too).
+- The public page builds with the same Jekyll as GitHub Pages, has the specification, the JSON Schema and the examples, and has no code or tests. The Japanese specification page has language `ja` and the English one has language `en`.
+
+The JSON Schema covers the structure. Some rules (for example, that every `to` names a screen in the file) are checked by the apps; they are listed in section 10 of the specification.
+
+## Documentation
+
+- [docs/spec.ja.md](./docs/spec.ja.md) — Specification (Japanese, authoritative)
+- [docs/spec.md](./docs/spec.md) — Specification (English translation)
+
+## Contributing
+
+Issues and pull requests are welcome. Contributions are under the MIT License.
+
+## Author
+
+kako-jun — <https://llll-ll.com> / <https://github.com/kako-jun>
+
 ## License
 
-[MIT](./LICENSE)
+[MIT](LICENSE)
+
+Third-party materials (code, fonts, images, data) remain under their own licenses.
