@@ -2,8 +2,7 @@
 
 [日本語](./README.ja.md)
 
-[![validate](https://github.com/kako-jun/masumel/actions/workflows/validate.yml/badge.svg)](https://github.com/kako-jun/masumel/actions/workflows/validate.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![validate](https://github.com/kako-jun/masumel/actions/workflows/validate.yml/badge.svg)](https://github.com/kako-jun/masumel/actions/workflows/validate.yml) [![Release](https://img.shields.io/github/v/release/kako-jun/masumel)](https://github.com/kako-jun/masumel/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p>
   <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-1566f043&format=image&theme=github" alt="Visitors" align="middle"></a>
